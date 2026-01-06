@@ -1,0 +1,14 @@
+---
+name: image-generator
+type: text
+description: Prompt for generating images with DALL-E
+---
+Create a {{style}} image of {{subject}}.
+
+The mood should be {{mood}}.
+
+Requirements:
+- High quality and detailed
+- Appropriate composition
+- Clear subject focus
+- Consistent with the requested style

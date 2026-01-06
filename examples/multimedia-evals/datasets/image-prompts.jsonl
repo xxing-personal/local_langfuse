@@ -1,0 +1,3 @@
+{"input": {"subject": "sunset over mountains", "style": "photorealistic", "mood": "serene"}, "expected": {"contains_elements": ["mountains", "sun", "sky", "warm colors"]}}
+{"input": {"subject": "futuristic cityscape", "style": "cyberpunk", "mood": "neon-lit"}, "expected": {"contains_elements": ["buildings", "neon lights", "technology"]}}
+{"input": {"subject": "cozy coffee shop interior", "style": "watercolor", "mood": "warm and inviting"}, "expected": {"contains_elements": ["coffee", "tables", "warm lighting"]}}

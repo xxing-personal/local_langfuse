@@ -1,0 +1,23 @@
+{
+  "name": "local-promptops",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local-first, SQLite-backed Prompt Management + Evaluation + Observability",
+  "scripts": {
+    "build": "pnpm -r build",
+    "test": "pnpm -r test",
+    "lint": "eslint packages/**/*.ts sdk-ts/**/*.ts",
+    "clean": "pnpm -r clean"
+  },
+  "devDependencies": {
+    "@types/node": "^20.10.0",
+    "typescript": "^5.3.0",
+    "vitest": "^1.0.0",
+    "eslint": "^8.55.0",
+    "@typescript-eslint/eslint-plugin": "^6.13.0",
+    "@typescript-eslint/parser": "^6.13.0"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

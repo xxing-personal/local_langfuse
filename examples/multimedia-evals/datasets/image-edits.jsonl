@@ -1,0 +1,3 @@
+{"input": {"edit_instruction": "Add a sunset sky in the background"}, "images": [{"path": ".promptops/assets/images/sample-base.png", "mimeType": "image/png"}], "expected": {"has_sunset": true}}
+{"input": {"edit_instruction": "Replace the object in the masked area with a tree"}, "images": [{"path": ".promptops/assets/images/sample-base.png", "mimeType": "image/png"}, {"path": ".promptops/assets/images/sample-mask.png", "mimeType": "image/png"}], "expected": {"has_tree": true}}
+{"input": {"edit_instruction": "Add rain drops to the image"}, "images": [{"path": ".promptops/assets/images/sample-base.png", "mimeType": "image/png"}], "expected": {"has_rain": true}}

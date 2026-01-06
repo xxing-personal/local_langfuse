@@ -1,0 +1,685 @@
+{
+  "name": "promptops-vscode",
+  "displayName": "PromptOps",
+  "description": "Local-first prompt management, evaluation, and observability for VS Code",
+  "version": "0.1.7",
+  "publisher": "local-promptops",
+  "license": "MIT",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other",
+    "Machine Learning",
+    "Testing"
+  ],
+  "keywords": [
+    "prompts",
+    "llm",
+    "evaluation",
+    "observability",
+    "ai"
+  ],
+  "activationEvents": [
+    "onCommand:promptops.init",
+    "workspaceContains:.promptops/prompts.db",
+    "onFileSystem:promptdb"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "viewsContainers": {
+      "activityBar": [
+        {
+          "id": "promptops",
+          "title": "PromptOps",
+          "icon": "$(beaker)"
+        }
+      ]
+    },
+    "views": {
+      "promptops": [
+        {
+          "id": "promptops.prompts",
+          "name": "Prompts",
+          "icon": "$(file-text)",
+          "contextualTitle": "Prompts"
+        },
+        {
+          "id": "promptops.datasets",
+          "name": "Datasets",
+          "icon": "$(database)",
+          "contextualTitle": "Datasets"
+        },
+        {
+          "id": "promptops.evals",
+          "name": "Evaluations",
+          "icon": "$(beaker)",
+          "contextualTitle": "Evaluations"
+        },
+        {
+          "id": "promptops.runs",
+          "name": "Runs",
+          "icon": "$(pulse)",
+          "contextualTitle": "Runs"
+        },
+        {
+          "id": "promptops.runImport",
+          "name": "Run Import",
+          "icon": "$(cloud-upload)",
+          "contextualTitle": "Run Import",
+          "when": "promptops.runImportActive"
+        }
+      ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "promptops.prompts",
+        "contents": "No database initialized.\n[Initialize Database](command:promptops.init)",
+        "when": "!promptops.initialized"
+      },
+      {
+        "view": "promptops.prompts",
+        "contents": "No prompts found.\n[Create Prompt](command:promptops.prompt.create)\n[Import Prompt](command:promptops.prompt.import)",
+        "when": "promptops.initialized"
+      },
+      {
+        "view": "promptops.datasets",
+        "contents": "No datasets found.\n[Import Dataset](command:promptops.dataset.import)"
+      },
+      {
+        "view": "promptops.evals",
+        "contents": "No evaluation specs found.\n[Create Evaluation](command:promptops.eval.create)\n[Import Evaluation](command:promptops.eval.import)"
+      },
+      {
+        "view": "promptops.runs",
+        "contents": "No runs recorded yet.\nRuns appear when using the SDK or running evaluations."
+      }
+    ],
+    "commands": [
+      {
+        "command": "promptops.init",
+        "title": "Initialize Database",
+        "category": "PromptOps",
+        "icon": "$(database)"
+      },
+      {
+        "command": "promptops.refresh",
+        "title": "Refresh All Views",
+        "category": "PromptOps",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "promptops.prompt.create",
+        "title": "Create Prompt",
+        "category": "PromptOps",
+        "icon": "$(add)"
+      },
+      {
+        "command": "promptops.prompt.import",
+        "title": "Import Prompt",
+        "category": "PromptOps",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "promptops.prompt.export",
+        "title": "Export Prompt",
+        "category": "PromptOps",
+        "icon": "$(export)"
+      },
+      {
+        "command": "promptops.prompt.open",
+        "title": "Open Prompt",
+        "category": "PromptOps",
+        "icon": "$(go-to-file)"
+      },
+      {
+        "command": "promptops.prompt.compare",
+        "title": "Compare Versions",
+        "category": "PromptOps",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "promptops.prompt.setLabel",
+        "title": "Set Label",
+        "category": "PromptOps",
+        "icon": "$(tag)"
+      },
+      {
+        "command": "promptops.prompt.removeLabel",
+        "title": "Remove Label",
+        "category": "PromptOps",
+        "icon": "$(close)"
+      },
+      {
+        "command": "promptops.prompt.archiveVersion",
+        "title": "Archive Version",
+        "category": "PromptOps",
+        "icon": "$(archive)"
+      },
+      {
+        "command": "promptops.prompt.unarchiveVersion",
+        "title": "Restore Version",
+        "category": "PromptOps",
+        "icon": "$(history)"
+      },
+      {
+        "command": "promptops.dataset.import",
+        "title": "Import Dataset",
+        "category": "PromptOps",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "promptops.dataset.create",
+        "title": "Create Dataset",
+        "category": "PromptOps",
+        "icon": "$(add)"
+      },
+      {
+        "command": "promptops.dataset.import",
+        "title": "Import Dataset",
+        "category": "PromptOps",
+        "icon": "$(folder-opened)"
+      },
+      {
+        "command": "promptops.dataset.export",
+        "title": "Export Dataset",
+        "category": "PromptOps",
+        "icon": "$(export)"
+      },
+      {
+        "command": "promptops.dataset.preview",
+        "title": "Preview Dataset",
+        "category": "PromptOps",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "promptops.eval.create",
+        "title": "Create Evaluation",
+        "category": "PromptOps",
+        "icon": "$(add)"
+      },
+      {
+        "command": "promptops.eval.edit",
+        "title": "Edit Evaluation",
+        "category": "PromptOps",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "promptops.eval.import",
+        "title": "Import Evaluation",
+        "category": "PromptOps",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "promptops.eval.run",
+        "title": "Run Evaluation",
+        "category": "PromptOps",
+        "icon": "$(play)"
+      },
+      {
+        "command": "promptops.eval.viewResults",
+        "title": "View Results",
+        "category": "PromptOps",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "promptops.eval.deleteRun",
+        "title": "Delete Run",
+        "category": "PromptOps",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "promptops.eval.compareRuns",
+        "title": "Compare Runs",
+        "category": "PromptOps",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "promptops.run.view",
+        "title": "View Run",
+        "category": "PromptOps",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "promptops.run.replay",
+        "title": "Replay Run",
+        "category": "PromptOps",
+        "icon": "$(debug-restart)"
+      },
+      {
+        "command": "promptops.quickSwitch",
+        "title": "Quick Switch Prompt",
+        "category": "PromptOps",
+        "icon": "$(search)"
+      },
+      {
+        "command": "promptops.runs.importFromFile",
+        "title": "Import Runs from File",
+        "category": "PromptOps",
+        "icon": "$(cloud-upload)"
+      },
+      {
+        "command": "promptops.runImport.importSelected",
+        "title": "Import Selected Runs",
+        "category": "PromptOps",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "promptops.runImport.selectAll",
+        "title": "Select All Ready",
+        "category": "PromptOps",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "promptops.runImport.deselectAll",
+        "title": "Deselect All",
+        "category": "PromptOps",
+        "icon": "$(close-all)"
+      },
+      {
+        "command": "promptops.runImport.clear",
+        "title": "Clear Import View",
+        "category": "PromptOps",
+        "icon": "$(clear-all)"
+      },
+      {
+        "command": "promptops.openDashboard",
+        "title": "Open Dashboard",
+        "category": "PromptOps",
+        "icon": "$(graph)"
+      },
+      {
+        "command": "promptops.runImport.createDataset",
+        "title": "Create Dataset from Runs",
+        "category": "PromptOps",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "promptops.dataset.delete",
+        "title": "Delete Dataset",
+        "category": "PromptOps",
+        "icon": "$(trash)"
+      }
+    ],
+    "menus": {
+      "view/title": [
+        {
+          "command": "promptops.refresh",
+          "when": "view =~ /^promptops\\./",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.prompt.create",
+          "when": "view == promptops.prompts",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.dataset.create",
+          "when": "view == promptops.datasets",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.dataset.import",
+          "when": "view == promptops.datasets",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.eval.create",
+          "when": "view == promptops.evals",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.eval.import",
+          "when": "view == promptops.evals",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.runs.importFromFile",
+          "when": "view == promptops.runs",
+          "group": "navigation"
+        },
+        {
+          "command": "promptops.runImport.selectAll",
+          "when": "view == promptops.runImport",
+          "group": "navigation@1"
+        },
+        {
+          "command": "promptops.runImport.deselectAll",
+          "when": "view == promptops.runImport",
+          "group": "navigation@2"
+        },
+        {
+          "command": "promptops.runImport.importSelected",
+          "when": "view == promptops.runImport",
+          "group": "navigation@3"
+        },
+        {
+          "command": "promptops.runImport.clear",
+          "when": "view == promptops.runImport",
+          "group": "navigation@4"
+        },
+        {
+          "command": "promptops.runImport.createDataset",
+          "when": "view == promptops.runImport",
+          "group": "navigation@5"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "promptops.prompt.setLabel",
+          "when": "view == promptops.prompts && viewItem == promptVersion",
+          "group": "1_label"
+        },
+        {
+          "command": "promptops.prompt.archiveVersion",
+          "when": "view == promptops.prompts && viewItem == promptVersion",
+          "group": "2_archive"
+        },
+        {
+          "command": "promptops.prompt.unarchiveVersion",
+          "when": "view == promptops.prompts && viewItem == promptVersionArchived",
+          "group": "1_restore"
+        },
+        {
+          "command": "promptops.prompt.compare",
+          "when": "view == promptops.prompts && viewItem == prompt",
+          "group": "2_actions"
+        },
+        {
+          "command": "promptops.prompt.export",
+          "when": "view == promptops.prompts && viewItem == prompt",
+          "group": "3_io"
+        },
+        {
+          "command": "promptops.prompt.removeLabel",
+          "when": "view == promptops.prompts && viewItem == promptLabel",
+          "group": "1_label"
+        },
+        {
+          "command": "promptops.dataset.preview",
+          "when": "view == promptops.datasets && viewItem == dataset",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.dataset.export",
+          "when": "view == promptops.datasets && viewItem == dataset",
+          "group": "1_io"
+        },
+        {
+          "command": "promptops.dataset.delete",
+          "when": "view == promptops.datasets && viewItem == dataset",
+          "group": "2_destructive"
+        },
+        {
+          "command": "promptops.eval.edit",
+          "when": "view == promptops.evals && viewItem == evalSpec",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.eval.run",
+          "when": "view == promptops.evals && viewItem == evalSpec",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.eval.compareRuns",
+          "when": "view == promptops.evals && viewItem == evalSpec",
+          "group": "1_compare"
+        },
+        {
+          "command": "promptops.eval.viewResults",
+          "when": "view == promptops.evals && viewItem == evalRun",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.eval.compareRuns",
+          "when": "view == promptops.evals && viewItem == evalRun",
+          "group": "1_compare"
+        },
+        {
+          "command": "promptops.eval.deleteRun",
+          "when": "view == promptops.evals && viewItem == evalRun",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.run.view",
+          "when": "view == promptops.runs && viewItem == run",
+          "group": "inline"
+        },
+        {
+          "command": "promptops.run.replay",
+          "when": "view == promptops.runs && viewItem == run",
+          "group": "1_actions"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "promptops.init",
+          "when": "workspaceFolderCount > 0"
+        },
+        {
+          "command": "promptops.quickSwitch",
+          "when": "promptops.initialized"
+        }
+      ]
+    },
+    "keybindings": [
+      {
+        "command": "promptops.quickSwitch",
+        "key": "ctrl+shift+p",
+        "mac": "cmd+shift+p",
+        "when": "promptops.initialized && editorTextFocus"
+      },
+      {
+        "command": "promptops.prompt.compare",
+        "key": "ctrl+shift+d",
+        "mac": "cmd+shift+d",
+        "when": "promptops.initialized && resourceScheme == promptdb"
+      }
+    ],
+    "languages": [
+      {
+        "id": "promptmd",
+        "aliases": [
+          "Prompt Markdown",
+          "promptmd"
+        ],
+        "extensions": [
+          ".prompt.md"
+        ],
+        "configuration": "./language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "promptmd",
+        "scopeName": "text.md.prompt",
+        "path": "./syntaxes/prompt.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.block.yaml": "yaml",
+          "meta.embedded.block.markdown": "markdown"
+        }
+      }
+    ],
+    "configuration": {
+      "title": "PromptOps",
+      "properties": {
+        "promptops.databasePath": {
+          "type": "string",
+          "default": ".promptops/prompts.db",
+          "description": "Path to the PromptOps database file (relative to workspace root)"
+        },
+        "promptops.protectedLabels": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [
+            "production",
+            "staging"
+          ],
+          "description": "Labels that require confirmation before modification"
+        },
+        "promptops.autoRefresh": {
+          "type": "boolean",
+          "default": true,
+          "description": "Automatically refresh views when database changes."
+        },
+        "promptops.openaiApiKey": {
+          "type": "string",
+          "default": "",
+          "description": "API Key for OpenAI (for Prompt Playground)."
+        },
+        "promptops.showVariableDecorations": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show inline decorations for template variables"
+        },
+        "promptops.enableCodeLens": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show CodeLens actions above prompts"
+        }
+      }
+    },
+    "colors": [
+      {
+        "id": "promptops.variable.foreground",
+        "description": "Foreground color for template variables",
+        "defaults": {
+          "dark": "#4EC9B0",
+          "light": "#008080",
+          "highContrast": "#4EC9B0"
+        }
+      },
+      {
+        "id": "promptops.variable.background",
+        "description": "Background color for template variables",
+        "defaults": {
+          "dark": "#4EC9B020",
+          "light": "#00808010",
+          "highContrast": "#4EC9B020"
+        }
+      },
+      {
+        "id": "promptops.label.production",
+        "description": "Color for production label",
+        "defaults": {
+          "dark": "#4CAF50",
+          "light": "#2E7D32",
+          "highContrast": "#4CAF50"
+        }
+      },
+      {
+        "id": "promptops.label.staging",
+        "description": "Color for staging label",
+        "defaults": {
+          "dark": "#FF9800",
+          "light": "#E65100",
+          "highContrast": "#FF9800"
+        }
+      },
+      {
+        "id": "promptops.label.development",
+        "description": "Color for development label",
+        "defaults": {
+          "dark": "#2196F3",
+          "light": "#1565C0",
+          "highContrast": "#2196F3"
+        }
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "promptops.welcome",
+        "title": "Get Started with PromptOps",
+        "description": "Learn how to manage prompts, run evaluations, and track observability locally.",
+        "steps": [
+          {
+            "id": "promptops.welcome.init",
+            "title": "Initialize Database",
+            "description": "Set up your local PromptOps database.\n[Initialize](command:promptops.init)",
+            "media": {
+              "markdown": "media/walkthrough/init.md"
+            }
+          },
+          {
+            "id": "promptops.welcome.import",
+            "title": "Import Your First Prompt",
+            "description": "Import an existing prompt or create a new one.\n[Create Prompt](command:promptops.prompt.create)",
+            "media": {
+              "markdown": "media/walkthrough/import.md"
+            }
+          },
+          {
+            "id": "promptops.welcome.labels",
+            "title": "Use Labels",
+            "description": "Assign labels like 'production' and 'staging' to control which version is used.",
+            "media": {
+              "markdown": "media/walkthrough/labels.md"
+            }
+          },
+          {
+            "id": "promptops.welcome.eval",
+            "title": "Run Evaluations",
+            "description": "Create datasets and evaluation specs to test your prompts.",
+            "media": {
+              "markdown": "media/walkthrough/eval.md"
+            }
+          }
+        ]
+      }
+    ],
+    "customEditors": [
+      {
+        "viewType": "promptops.playground",
+        "displayName": "Prompt Playground",
+        "selector": [
+          {
+            "filenamePattern": "*.prompt.md"
+          }
+        ],
+        "priority": "option"
+      }
+    ]
+  },
+  "scripts": {
+    "vscode:prepublish": "pnpm run build:prod",
+    "build": "node esbuild.mjs && pnpm run build:webviews",
+    "build:prod": "node esbuild.mjs --production && pnpm run build:webviews",
+    "build:webviews": "node scripts/build-webviews.js",
+    "rebuild:native": "npm_config_build_from_source=true npm_config_runtime=electron npm_config_target=37.7.0 npm_config_dist_url=https://electronjs.org/headers pnpm rebuild better-sqlite3",
+    "watch": "node esbuild.mjs --watch",
+    "test": "echo 'No tests yet'",
+    "test:watch": "vitest",
+    "lint": "eslint src --ext ts",
+    "clean": "rm -rf dist out",
+    "package": "pnpm run rebuild:native && pnpm run build:prod && vsce package --no-dependencies --skip-license"
+  },
+  "dependencies": {
+    "@local-promptops/core": "workspace:*",
+    "better-sqlite3": "^11.0.0",
+    "clsx": "^2.1.1",
+    "lucide-react": "^0.562.0",
+    "react": "^19.2.3",
+    "react-dom": "^19.2.3",
+    "react-markdown": "^10.1.0",
+    "react-syntax-highlighter": "^15.6.1",
+    "react-router-dom": "^7.11.0",
+    "recharts": "^3.6.0",
+    "tailwind-merge": "^3.4.0"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.8",
+    "@types/node": "^20.10.0",
+    "@types/react": "^19.2.7",
+    "@types/react-dom": "^19.2.3",
+    "@types/react-syntax-highlighter": "^15.5.13",
+    "@types/react-router-dom": "^5.3.3",
+    "@types/vscode": "^1.85.0",
+    "@vscode/test-electron": "^2.3.8",
+    "@vscode/vsce": "^2.22.0",
+    "esbuild": "^0.27.2",
+    "typescript": "^5.3.0",
+    "vitest": "^1.0.0"
+  }
+}

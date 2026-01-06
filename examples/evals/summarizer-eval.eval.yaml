@@ -1,0 +1,53 @@
+name: summarizer-eval
+description: Evaluate summarizer prompt with multiple scorers
+
+dataset: summarizer-inputs
+
+prompt:
+  name: summarizer
+  ref: label:production
+
+runner:
+  concurrency: 3
+  retries: 2
+  timeout: 60000
+
+scorers:
+  # Check summary length is reasonable
+  - type: regex
+    field: output
+    pattern: "^.{50,500}$"
+
+  # Ensure key topics are mentioned
+  - type: llm_judge
+    rubric: |
+      Evaluate the summary for topic coverage on a scale of 0-1:
+
+      - 1.0: All key topics from the original text are mentioned
+      - 0.7: Most key topics covered, minor omissions
+      - 0.5: Some key topics missing
+      - 0.3: Major topics missing
+      - 0.0: Summary misses the point entirely
+
+      Respond with JSON: {"score": <number>, "reason": "<explanation>"}
+
+  # Check writing quality
+  - type: llm_judge
+    rubric: |
+      Rate the summary's writing quality on a scale of 0-1:
+
+      - 1.0: Clear, concise, well-structured prose
+      - 0.7: Good writing with minor issues
+      - 0.5: Adequate but could be clearer
+      - 0.3: Confusing or poorly written
+      - 0.0: Incomprehensible or grammatically broken
+
+      Respond with JSON: {"score": <number>, "reason": "<explanation>"}
+
+  # Verify no hallucinations
+  - type: llm_judge
+    rubric: |
+      Check if the summary contains any information not in the original.
+      Score 1.0 if faithful to source, 0.0 if contains hallucinations.
+
+      Respond with JSON: {"score": <number>, "reason": "<explanation>"}

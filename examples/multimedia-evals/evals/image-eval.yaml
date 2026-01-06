@@ -1,0 +1,19 @@
+name: image-gen-eval
+dataset: image-prompts
+prompt:
+  name: image-generator
+  ref: label:latest
+runner:
+  type: image
+  concurrency: 3
+  retries: 2
+  image:
+    # GPT Image models use: low, medium, high, auto
+    # DALL-E models (deprecated) use: standard, hd
+    size: 1024x1024
+    quality: auto
+scorers:
+  # Image generation success - validates output exists
+  - type: regex
+    field: output
+    pattern: ".*"

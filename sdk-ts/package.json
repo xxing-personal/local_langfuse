@@ -1,0 +1,28 @@
+{
+  "name": "@local-promptops/sdk",
+  "version": "0.1.0",
+  "description": "TypeScript SDK for local-promptops",
+  "type": "module",
+  "main": "dist/index.js",
+  "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "clean": "rm -rf dist"
+  },
+  "dependencies": {
+    "@local-promptops/core": "workspace:*",
+    "better-sqlite3": "^9.2.2"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^7.6.8",
+    "vitest": "^1.0.0"
+  }
+}

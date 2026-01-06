@@ -1,0 +1,26 @@
+[project]
+name = "promptops-py-demo"
+version = "1.0.0"
+description = "Demo project showing local-promptops Python SDK usage with real LLM calls"
+requires-python = ">=3.11"
+dependencies = [
+    "local-promptops",
+    "openai>=1.0.0",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+anthropic = [
+    "anthropic>=0.20.0",
+]
+
+[project.scripts]
+setup = "scripts.setup:main"
+demo = "src.demo:main"
+chat = "src.chat:main"
+summarize = "src.summarize:main"
+compare = "src.compare_versions:main"
+stats = "src.view_stats:main"
+export-runs = "src.export_runs:main"

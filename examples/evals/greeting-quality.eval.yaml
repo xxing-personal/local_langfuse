@@ -1,0 +1,51 @@
+name: greeting-quality
+description: Evaluate greeting prompt quality with LLM-as-judge
+
+dataset: greeting-inputs
+
+prompt:
+  name: greeting
+  ref: label:production
+
+runner:
+  concurrency: 5
+  retries: 3
+  timeout: 30000
+
+scorers:
+  # Basic content check
+  - type: contains
+    field: output
+    value: "Hello"
+
+  # Check personalization
+  - type: contains
+    field: output
+    value: "{{input.name}}"
+
+  # LLM quality assessment
+  - type: llm_judge
+    rubric: |
+      Rate the greeting on a scale of 0-1 based on these criteria:
+
+      - 1.0: Warm, personalized greeting that:
+        - Uses the person's name correctly
+        - References their company/role if provided
+        - Has a welcoming tone
+
+      - 0.7: Good greeting that:
+        - Uses the name correctly
+        - Is polite and professional
+
+      - 0.5: Acceptable greeting that:
+        - Is generic but polite
+        - May miss personalization opportunities
+
+      - 0.3: Poor greeting that:
+        - Feels impersonal or robotic
+
+      - 0.0: Failed greeting that:
+        - Uses wrong name
+        - Is rude or inappropriate
+
+      Respond with JSON: {"score": <number>, "reason": "<explanation>"}

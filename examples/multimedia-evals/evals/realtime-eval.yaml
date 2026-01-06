@@ -1,0 +1,27 @@
+name: support-agent-eval
+dataset: audio-support
+prompt:
+  name: support-agent
+  ref: label:latest
+runner:
+  type: realtime
+  concurrency: 2
+  retries: 1
+  realtime:
+    model: gpt-4o-realtime-preview
+    voice: alloy
+    input_format: pcm16
+    output_format: pcm16
+scorers:
+  - type: contains
+    field: output
+    value: order
+  - type: llm_judge
+    rubric: |
+      Evaluate the support agent's response based on:
+      1. Did they acknowledge the customer's concern? (0.25 points)
+      2. Did they correctly identify the intent? (0.25 points)
+      3. Was the response helpful and actionable? (0.25 points)
+      4. Was the tone professional and empathetic? (0.25 points)
+      
+      Score from 0 to 1 based on these criteria.

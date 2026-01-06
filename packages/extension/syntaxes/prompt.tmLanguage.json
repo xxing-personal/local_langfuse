@@ -1,0 +1,93 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Prompt Markdown",
+  "scopeName": "text.md.prompt",
+  "patterns": [
+    { "include": "#frontmatter" },
+    { "include": "#template-variables" },
+    { "include": "text.html.markdown" }
+  ],
+  "repository": {
+    "frontmatter": {
+      "name": "meta.embedded.block.yaml",
+      "begin": "\\A(---)\\s*$",
+      "end": "^(---)\\s*$",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.frontmatter.begin.prompt" }
+      },
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.frontmatter.end.prompt" }
+      },
+      "patterns": [
+        { "include": "source.yaml" }
+      ]
+    },
+    "template-variables": {
+      "patterns": [
+        { "include": "#variable-double-brace" },
+        { "include": "#variable-conditional" },
+        { "include": "#variable-loop" }
+      ]
+    },
+    "variable-double-brace": {
+      "name": "meta.template.variable.prompt",
+      "match": "(\\{\\{)\\s*([a-zA-Z_][a-zA-Z0-9_.]*)\\s*(\\}\\})",
+      "captures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "variable.other.template.prompt" },
+        "3": { "name": "punctuation.definition.variable.end.prompt" }
+      }
+    },
+    "variable-conditional": {
+      "name": "meta.template.conditional.prompt",
+      "begin": "(\\{\\{)\\s*(#if|#unless)\\s+([a-zA-Z_][a-zA-Z0-9_.]*)\\s*(\\}\\})",
+      "end": "(\\{\\{)\\s*(/if|/unless)\\s*(\\}\\})",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "keyword.control.conditional.prompt" },
+        "3": { "name": "variable.other.template.prompt" },
+        "4": { "name": "punctuation.definition.variable.end.prompt" }
+      },
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "keyword.control.conditional.prompt" },
+        "3": { "name": "punctuation.definition.variable.end.prompt" }
+      },
+      "patterns": [
+        { "include": "#template-variables" },
+        { "include": "#variable-else" },
+        { "include": "text.html.markdown" }
+      ]
+    },
+    "variable-else": {
+      "name": "meta.template.else.prompt",
+      "match": "(\\{\\{)\\s*(else)\\s*(\\}\\})",
+      "captures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "keyword.control.conditional.prompt" },
+        "3": { "name": "punctuation.definition.variable.end.prompt" }
+      }
+    },
+    "variable-loop": {
+      "name": "meta.template.loop.prompt",
+      "begin": "(\\{\\{)\\s*(#each)\\s+([a-zA-Z_][a-zA-Z0-9_.]*)(?:\\s+as\\s+\\|([a-zA-Z_][a-zA-Z0-9_]*)\\|)?\\s*(\\}\\})",
+      "end": "(\\{\\{)\\s*(/each)\\s*(\\}\\})",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "keyword.control.loop.prompt" },
+        "3": { "name": "variable.other.template.prompt" },
+        "4": { "name": "variable.other.template.iterator.prompt" },
+        "5": { "name": "punctuation.definition.variable.end.prompt" }
+      },
+      "endCaptures": {
+        "1": { "name": "punctuation.definition.variable.begin.prompt" },
+        "2": { "name": "keyword.control.loop.prompt" },
+        "3": { "name": "punctuation.definition.variable.end.prompt" }
+      },
+      "patterns": [
+        { "include": "#template-variables" },
+        { "include": "text.html.markdown" }
+      ]
+    }
+  }
+}

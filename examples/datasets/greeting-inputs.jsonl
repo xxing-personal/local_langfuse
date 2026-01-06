@@ -1,0 +1,5 @@
+{"input": {"name": "Alice"}, "expected": {"contains": "Alice"}}
+{"input": {"name": "Bob", "company": "Acme Corp"}, "expected": {"contains": "Bob"}}
+{"input": {"name": "Carol", "role": "Engineer"}, "expected": {"contains": "Carol"}}
+{"input": {"name": "David", "company": "TechStart", "role": "CTO"}, "expected": {"contains": "David"}}
+{"input": {"name": "Eve", "interests": ["AI", "Machine Learning"]}, "expected": {"contains": "Eve"}}

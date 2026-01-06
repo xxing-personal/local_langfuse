@@ -1,0 +1,11 @@
+---
+name: image-editor
+description: AI image editor for inpainting and editing tasks
+type: text
+---
+
+Edit the image according to the following instruction:
+
+{{edit_instruction}}
+
+Ensure the edit blends naturally with the surrounding image content.

@@ -1,0 +1,23 @@
+.vscode/**
+.vscode-test/**
+src/**
+scripts/**
+esbuild.mjs
+*.map
+.gitignore
+tsconfig.json
+vitest.config.ts
+**/*.test.ts
+
+# Exclude all node_modules in root (dist/node_modules is included)
+node_modules/**
+
+# Exclude old tsc output files (esbuild generates extension.js only)
+dist/**/*.d.ts
+dist/**/*.d.ts.map
+dist/commands/**
+dist/editor/**
+dist/filesystem/**
+dist/services/**
+dist/statusbar/**
+dist/views/**

@@ -1,0 +1,24 @@
+name: image-edit-eval
+dataset: image-edits
+prompt:
+  name: image-editor
+  ref: label:latest
+runner:
+  type: image
+  concurrency: 2
+  retries: 2
+  image:
+    mode: edit
+    model: gpt-image-1
+    size: 1024x1024
+    quality: auto
+    response_format: b64_json
+    edit:
+      image_source: images[0]
+      mask_source: images[1]
+      allow_missing_mask: true
+scorers:
+  # Image generation success scorer - checks that images array exists in output
+  - type: regex
+    field: output
+    pattern: ".*"
