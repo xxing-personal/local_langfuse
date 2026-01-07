@@ -1,80 +1,75 @@
-"""Type definitions for the PromptOps SDK."""
+"""Type definitions for local_promptops SDK."""
 
-from dataclasses import dataclass
-from typing import Any, Literal, TypedDict
+from dataclasses import dataclass, field
+from typing import Any, TypedDict, Optional
 
 
-class Message(TypedDict, total=False):
-    """A chat message."""
-
-    role: Literal["system", "user", "assistant"]
+class Message(TypedDict):
+    """Chat message with role and content."""
+    role: str
     content: str
 
 
 @dataclass
 class PromptRef:
-    """Reference to a prompt version."""
-
+    """Reference to a prompt version with content."""
     name: str
     version_id: str
     version_int: int
-    type: Literal["text", "chat"]
+    type: str
     content: str
-    config: dict[str, Any]
+    config: dict = field(default_factory=dict)
 
 
 @dataclass
-class GetPromptOptions:
-    """Options for getting a prompt."""
-
-    label: str | None = None
-    version: int | None = None
-
-
-@dataclass
-class RunParams:
-    """Parameters for logging a run."""
-
-    prompt_version_id: str
-    input: dict[str, Any]
-    output: Any | None = None
-    label_used: str | None = None
-    latency_ms: int | None = None
-    tokens_in: int | None = None
-    tokens_out: int | None = None
-    cost_usd: float | None = None
-    status: Literal["ok", "error"] = "ok"
-    error_text: str | None = None
-    metadata: dict[str, Any] | None = None
+class PromptSummary:
+    """Summary of a prompt (without content)."""
+    name: str
+    type: str
+    description: Optional[str]
+    created_at: str
+    updated_at: str
 
 
 @dataclass
 class Run:
     """A logged run record."""
-
     id: str
     kind: str
     prompt_version_id: str
-    label_used: str | None
-    input: Any
+    label_used: Optional[str]
+    input: dict
     output: Any
     started_at: str
-    finished_at: str | None
-    latency_ms: int | None
-    tokens_in: int | None
-    tokens_out: int | None
-    cost_usd: float | None
-    status: Literal["ok", "error"]
-    error_text: str | None
-    metadata: dict[str, Any] | None
+    finished_at: Optional[str]
+    latency_ms: Optional[int]
+    tokens_in: Optional[int]
+    tokens_out: Optional[int]
+    cost_usd: Optional[float]
+    status: str
+    error_text: Optional[str]
+    metadata: Optional[dict]
 
 
 @dataclass
-class PromptSummary:
-    """Summary of a prompt."""
+class RunParams:
+    """Parameters for logging a run."""
+    prompt_version_id: str
+    input: dict
+    output: Any = None
+    label_used: Optional[str] = None
+    latency_ms: Optional[int] = None
+    tokens_in: Optional[int] = None
+    tokens_out: Optional[int] = None
+    cost_usd: Optional[float] = None
+    status: str = "ok"
+    error_text: Optional[str] = None
+    metadata: Optional[dict] = None
 
-    name: str
-    type: Literal["text", "chat"]
-    description: str | None
-    created_at: str
-    updated_at: str
+
+@dataclass
+class GetPromptOptions:
+    """Options for getting a prompt."""
+    label: Optional[str] = None
+    version: Optional[int] = None
+

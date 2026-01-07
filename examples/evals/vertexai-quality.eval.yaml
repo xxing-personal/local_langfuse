@@ -1,0 +1,36 @@
+# Vertex AI Native Evaluation Example
+# 
+# This eval spec uses label: eval which triggers Vertex AI's native
+# evaluation API instead of running prompts through LLM.
+#
+# Requirements:
+# - Dataset must have 'prompt' and 'response' columns
+# - 'reference' column is optional (needed for exact_match, rouge, bleu)
+# - Uses Vertex AI authentication (gcloud auth application-default login)
+
+name: vertexai-quality-eval
+description: |
+  Evaluate pre-generated responses using Vertex AI's built-in metrics.
+  This skips LLM generation and only runs evaluation on existing responses.
+
+# The prompt name (for tracking purposes)
+prompt: general-qa
+
+# Special label 'eval' triggers Vertex AI native evaluation mode
+# - Skips LLM generation
+# - Dataset must have 'prompt' and 'response' columns
+label: eval
+
+# Dataset with pre-generated responses
+dataset: eval-responses
+
+# Vertex AI metrics to evaluate
+# Available options:
+#   Standard (require 'reference'): exact_match, rouge_l_sum, bleu
+#   Rubric (LLM-based): text_quality, coherence, fluency, safety, groundedness, general_quality
+vertexai_metrics:
+  - text_quality      # Overall text quality
+  - coherence         # Logical coherence
+  - fluency           # Language fluency
+  - groundedness      # Factual grounding (requires reference)
+

@@ -19,13 +19,13 @@
     "runs-to-dataset": "npx tsx src/runs-to-dataset.ts"
   },
   "dependencies": {
-    "@local-promptops/sdk": "workspace:*",
     "@local-promptops/core": "workspace:*",
-    "better-sqlite3": "^11.0.0"
+    "@local-promptops/sdk": "workspace:*",
+    "better-sqlite3": "^11.10.0"
   },
   "devDependencies": {
-    "tsx": "^4.7.0",
+    "@types/better-sqlite3": "^7.6.8",
     "@types/node": "^20.10.0",
-    "@types/better-sqlite3": "^7.6.8"
+    "tsx": "^4.7.0"
   }
 }

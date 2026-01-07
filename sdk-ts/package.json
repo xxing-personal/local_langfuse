@@ -19,7 +19,7 @@
   },
   "dependencies": {
     "@local-promptops/core": "workspace:*",
-    "better-sqlite3": "^9.2.2"
+    "better-sqlite3": "^11.10.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.8",

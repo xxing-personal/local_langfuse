@@ -7,24 +7,52 @@ A complete toolkit for managing LLM prompts with version control, A/B testing vi
 ## Features
 
 - **Prompt Versioning**: Track every change to your prompts with automatic versioning
-- **Label-Based Deployment**: Use labels (`production`, `staging`, etc.) to control which version is served
+- **Label-Based Deployment**: Use labels (`production`, `staging`, `eval`) to control which version is served
+- **Multi-Format Support**: Import prompts from `.prompt.md` or `.yaml` files
 - **Template Compilation**: Mustache-like syntax with variables, conditionals, and loops
-- **Evaluation Pipelines**: Define eval specs with multiple scorers (exact match, contains, regex, LLM judge)
+- **Evaluation Pipelines**: Define eval specs with custom scorers or Vertex AI native metrics
+- **Vertex AI Evaluation**: Built-in support for `text_quality`, `coherence`, `fluency`, `groundedness`
 - **Run Observability**: Log every LLM call with latency, tokens, cost, and custom metadata
-- **Multi-Language SDKs**: TypeScript and Python SDKs with identical APIs
+- **Google Vertex AI Integration**: Built-in LLM support via Google Gemini models
+- **Python SDK**: Full-featured SDK for Python applications
 - **VS Code Extension**: Visual interface for prompt management
-- **CLI**: Full-featured command-line interface
+- **CLI**: Full-featured command-line interface (Python-based)
 
 ## Architecture
 
 ```
+┌─────────────────────────────────────────────────────────────┐
+│                    VS Code Extension                         │
+├─────────────────────────────────────────────────────────────┤
+│  Read Operations (fast)     │  LLM Operations (consistent)  │
+│  ─────────────────────────  │  ───────────────────────────  │
+│  • better-sqlite3 direct    │  • Routes through Python      │
+│  • Local TypeScript utils   │  • Google Vertex AI / Gemini  │
+└─────────────────┬───────────┴───────────────┬───────────────┘
+                  │                           │
+                  │                           ▼
+                  │               ┌───────────────────────┐
+                  │               │  Python Backend       │
+                  │               │  (promptops serve)    │
+                  │               ├───────────────────────┤
+                  │               │  • Google GenAI SDK   │
+                  │               │  • Compile + Chat     │
+                  │               │  • Eval Runner        │
+                  ▼               └───────────────────────┘
+        ┌─────────────────┐
+        │  SQLite DB      │
+        │  .promptops/    │
+        └─────────────────┘
+```
+
+### Package Structure
+
+```
 local-promptops/
 ├── packages/
-│   ├── core/          # SQLite schema, queries, compilers, scorers
-│   ├── cli/           # Command-line interface
-│   └── extension/     # VS Code extension
-├── sdk-ts/            # TypeScript SDK
-└── sdk-python/        # Python SDK
+│   ├── cli/           # Python CLI + Core library + API server
+│   └── extension/     # VS Code extension (TypeScript)
+└── sdk-python/        # Standalone Python SDK (lightweight)
 ```
 
 ## Quick Start
@@ -32,26 +60,44 @@ local-promptops/
 ### Installation
 
 ```bash
-# Clone and install
+# Clone the repository
 git clone https://github.com/your-org/local-promptops.git
 cd local-promptops
-pnpm install
-pnpm build
 
-# Link CLI globally
-cd packages/cli && pnpm link --global
+# Install Python CLI
+cd packages/cli
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+
+# Install VS Code extension dependencies (optional)
+cd ../extension
+pnpm install
+```
+
+### Authentication (Google Vertex AI)
+
+The CLI uses Google Vertex AI for LLM operations. Set up authentication:
+
+```bash
+# Option 1: Use gcloud CLI (recommended)
+gcloud auth application-default login
+
+# Option 2: Set Gemini API key
+export GEMINI_API_KEY=your-api-key
 ```
 
 ### Initialize a Project
 
 ```bash
-mkdir my-project && cd my-project
 promptops init
 ```
 
 This creates a `.promptops/prompts.db` SQLite database.
 
 ### Create a Prompt
+
+#### Option 1: Markdown Format (`.prompt.md`)
 
 Create a file `greeting.prompt.md`:
 
@@ -76,52 +122,74 @@ Import it:
 
 ```bash
 promptops prompt import greeting.prompt.md
-promptops label set greeting production 1
+```
+
+#### Option 2: YAML Format (`.yaml`)
+
+Create a file `prompts.yaml` with multiple prompts:
+
+```yaml
+stock_market_summary:
+  system: |
+    You are a financial expert. Analyze market data.
+  user: |
+    Please analyze: {{financial_data}}
+  description: Stock analysis prompt
+
+macro_summary:
+  system: |
+    You are an economist.
+  user: |
+    Analyze indicators: {{macro_data}}
+```
+
+Import specific prompts:
+
+```bash
+# List prompts in file
+promptops prompt list-file prompts.yaml
+
+# Import a specific prompt
+promptops prompt import prompts.yaml --prompt stock_market_summary
+
+# Add with a version message
+promptops prompt add --file prompts.yaml --prompt macro_summary --msg "Initial version"
+```
+
+### Diff Changes
+
+Compare file changes against the database version:
+
+```bash
+# Show diff for a .prompt.md file
+promptops prompt diff --file greeting.prompt.md
+
+# Show diff for a specific prompt in YAML file
+promptops prompt diff -f prompts.yaml -p stock_market_summary
+
+# Compare against a specific version
+promptops prompt diff -f greeting.prompt.md --version 2
+```
+
+### Test LLM Integration
+
+```bash
+# Test the LLM connection
+promptops llm test "What is 2+2?"
+
+# Interactive chat
+promptops llm chat
+
+# Check auth status
+promptops llm auth
 ```
 
 ### Use in Your Application
 
-**TypeScript:**
-
-```typescript
-import { PromptManager, createConnection } from '@local-promptops/sdk';
-
-const db = createConnection({ dbPath: '.promptops/prompts.db' });
-const manager = new PromptManager(db);
-
-const prompt = manager.getPrompt('greeting');
-const result = manager.compile(prompt, {
-  name: 'Alice',
-  location: 'Paris',
-  interests: ['coding', 'AI'],
-});
-
-console.log(result);
-// Hello Alice!
-// Welcome to Paris.
-// I see you like coding.
-// I see you like AI.
-
-// Log the run for observability
-manager.logRun({
-  promptVersionId: prompt.versionId,
-  input: { name: 'Alice' },
-  output: result,
-  labelUsed: 'production',
-  latencyMs: 150,
-  tokensIn: 50,
-  tokensOut: 25,
-  costUsd: 0.001,
-});
-
-db.close();
-```
-
-**Python:**
-
 ```python
-from local_promptops import PromptManager, RunParams
+from local_promptops import PromptManager, LLMProvider, create_provider
 
+# Prompt management
 with PromptManager(".promptops/prompts.db") as manager:
     prompt = manager.get_prompt("greeting")
     result = manager.compile(prompt, {
@@ -129,19 +197,12 @@ with PromptManager(".promptops/prompts.db") as manager:
         "location": "Paris",
         "interests": ["coding", "AI"],
     })
-
     print(result)
 
-    manager.log_run(RunParams(
-        prompt_version_id=prompt.version_id,
-        input={"name": "Alice"},
-        output=result,
-        label_used="production",
-        latency_ms=150,
-        tokens_in=50,
-        tokens_out=25,
-        cost_usd=0.001,
-    ))
+# Direct LLM usage
+provider = create_provider()
+response = provider.generate("Explain quantum computing in one sentence")
+print(response.text)
 ```
 
 ## Template Syntax
@@ -158,6 +219,8 @@ with PromptManager(".promptops/prompts.db") as manager:
 
 ## Evaluations
 
+### Standard Evaluation (with LLM generation)
+
 Create an eval spec `my-eval.yaml`:
 
 ```yaml
@@ -166,14 +229,15 @@ description: Test the greeting prompt
 prompt: greeting
 label: production
 dataset: test-greetings
+model: gemini-2.5-flash
+temperature: 0.1
 scorers:
   - type: contains
-    field: output
     value: "Hello"
     threshold: 1.0
-  - type: exact_match
-    field: output
-    expected_field: expected_output
+  - type: llm_judge
+    criteria: "Is the greeting friendly and personalized?"
+    threshold: 0.8
 ```
 
 Run it:
@@ -182,78 +246,120 @@ Run it:
 promptops eval run my-eval.yaml
 ```
 
+### Vertex AI Native Evaluation
+
+Use `label: eval` to run Vertex AI's built-in evaluation on pre-generated responses:
+
+```yaml
+name: quality-eval
+prompt: greeting
+label: eval  # Special label: skips LLM, runs Vertex AI eval only
+dataset: eval-dataset  # Must have 'prompt' and 'response' columns
+vertexai_metrics:
+  - text_quality
+  - coherence
+  - fluency
+  - groundedness
+```
+
+Dataset format for Vertex AI eval:
+```jsonl
+{"prompt": "What is Python?", "response": "Python is...", "reference": "..."}
+```
+
 ### Supported Scorers
 
+**Custom scorers** (standard mode):
 - **exact_match**: Exact string comparison
 - **contains**: Substring matching
 - **regex**: Regular expression matching
-- **llm_judge**: LLM-based evaluation (configurable model)
-- **custom**: JavaScript function for custom logic
+- **llm_judge**: LLM-based evaluation using Gemini
+- **semantic_similarity**: LLM-based semantic comparison
+
+**Vertex AI metrics** (`label: eval` mode):
+- **text_quality**: Overall text quality
+- **coherence**: Logical coherence
+- **fluency**: Language fluency
+- **safety**: Content safety
+- **groundedness**: Factual grounding
+- **exact_match**, **rouge_l_sum**, **bleu**: Standard NLP metrics
 
 ## CLI Reference
 
 ```bash
 # Initialize
-promptops init [--force]
+promptops init
 
 # Prompts
-promptops prompt list [--format table|json|names]
-promptops prompt import <file> [--label <label>]
-promptops prompt export <name> [--output <file>] [--version <n>]
-
-# Labels
-promptops label list [prompt]
-promptops label set <prompt> <label> <version> [--force]
-promptops label remove <prompt> <label> [--force]
+promptops prompt list                            # List all prompts
+promptops prompt import <file>                   # Import from .prompt.md or .yaml
+promptops prompt import <file> --prompt <name>   # Import specific prompt from YAML
+promptops prompt add -f <file> -m "message"      # Add with version message
+promptops prompt add -f <file> -p <name> -l tag  # Add with label
+promptops prompt diff -f <file>                  # Diff file vs database
+promptops prompt diff -f <file> --version 2     # Diff against specific version
+promptops prompt versions <name>                 # List all versions with labels
+promptops prompt get <name> <label>              # Get prompt by label
+promptops prompt label <name> <label>            # Set label on latest version
+promptops prompt list-file <file>                # List prompts in a file
+promptops prompt show <name>                     # Show prompt content
+promptops prompt show <name> --label production  # Show by label
 
 # Evaluations
-promptops eval run <spec.yaml> [--dry-run] [--concurrency <n>]
-promptops eval list
-promptops eval results <run-id>
+promptops eval run <spec.yaml>
 
-# Database
-promptops db stats
-promptops db doctor [--vacuum]
+# LLM Commands
+promptops llm test <prompt>        # Test LLM connection
+promptops llm chat                 # Interactive chat
+promptops llm models               # List available models
+promptops llm auth                 # Check auth status
 
-# Global options
---db <path>      Database path (default: .promptops/prompts.db)
---verbose        Verbose output
+# API Server (for VS Code extension)
+promptops serve [--host HOST] [--port PORT] [--db-path PATH]
+
+# Help
+promptops --help
+promptops <command> --help
 ```
 
 ## Packages
 
-| Package | Description | Documentation |
-|---------|-------------|---------------|
-| `@local-promptops/core` | Database layer, queries, compilers | [README](packages/core/README.md) |
-| `@local-promptops/cli` | Command-line interface | [README](packages/cli/README.md) |
-| `@local-promptops/extension` | VS Code extension | [README](packages/extension/README.md) |
-| `@local-promptops/sdk` | TypeScript SDK | [README](sdk-ts/README.md) |
-| `local-promptops` | Python SDK | [README](sdk-python/README.md) |
+| Package | Description | Language |
+|---------|-------------|----------|
+| `packages/cli` | CLI + Core library + API server + LLM provider | Python |
+| `packages/extension` | VS Code extension | TypeScript |
+| `sdk-python` | Standalone Python SDK (lightweight) | Python |
 
 ## Development
 
 ### Prerequisites
 
-- Node.js 18+
-- pnpm 8+
-- Python 3.11+ (for Python SDK)
+- Python 3.9+
+- Node.js 18+ (for VS Code extension only)
+- pnpm 8+ (for VS Code extension only)
+- Google Cloud account (for Vertex AI) or Gemini API key
 
-### Build
+### Setup
 
 ```bash
+# Python CLI
+cd packages/cli
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+
+# Python SDK
+cd sdk-python
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+
+# VS Code extension
+cd packages/extension
 pnpm install
 pnpm build
-```
-
-### Test
-
-```bash
-# All TypeScript tests
-pnpm test
-
-# Python SDK tests
-cd sdk-python
-python3.11 -m pytest tests/ -v
 ```
 
 ### Project Structure
@@ -261,26 +367,37 @@ python3.11 -m pytest tests/ -v
 ```
 local-promptops/
 ├── packages/
-│   ├── core/                    # Core library
-│   │   ├── src/
-│   │   │   ├── db/              # Database connection, migrations, queries
-│   │   │   ├── prompt/          # Parser, compiler, types
-│   │   │   └── eval/            # Eval parser, scorers
-│   │   └── migrations/          # SQL migration files
-│   ├── cli/                     # CLI tool
-│   │   └── src/commands/        # Command implementations
-│   └── extension/               # VS Code extension
+│   ├── cli/                        # Python CLI + Core
+│   │   └── src/local_promptops/
+│   │       ├── cli/                # CLI commands (typer)
+│   │       │   └── commands/       # init, prompt, eval, serve, llm
+│   │       ├── core/               # Core library
+│   │       │   ├── compiler.py     # Template compiler
+│   │       │   ├── manager.py      # PromptManager
+│   │       │   ├── parser.py       # Prompt file parser
+│   │       │   └── types.py        # Data types
+│   │       ├── db/                 # Database layer
+│   │       │   ├── connection.py   # SQLite connection
+│   │       │   ├── prompts.py      # Prompt queries
+│   │       │   └── schema.py       # Schema & migrations
+│   │       ├── eval/               # Evaluation framework
+│   │       │   ├── runner.py       # Eval runner
+│   │       │   └── scorers.py      # Scoring functions
+│   │       ├── llm/                # LLM provider
+│   │       │   └── provider.py     # Google Vertex AI / Gemini
+│   │       └── server/             # FastAPI server
+│   │           └── main.py         # API endpoints
+│   └── extension/                  # VS Code extension
 │       └── src/
-│           ├── views/           # Tree data providers
-│           ├── filesystem/      # Virtual file system
-│           └── commands/        # Command handlers
-├── sdk-ts/                      # TypeScript SDK
-│   └── src/
-│       └── manager.ts           # PromptManager class
-└── sdk-python/                  # Python SDK
+│           ├── views/              # Tree data providers
+│           ├── services/           # Database, Python bridge
+│           │   └── pythonBridge.ts # Routes LLM calls to Python
+│           └── webviews/           # React webviews
+└── sdk-python/                     # Standalone SDK
     └── src/local_promptops/
-        ├── manager.py           # PromptManager class
-        └── compiler.py          # Template compiler
+        ├── manager.py              # PromptManager
+        ├── compiler.py             # Template compiler
+        └── types.py                # Data types
 ```
 
 ## Database Schema
@@ -291,7 +408,6 @@ The SQLite database contains:
 - **prompt_versions**: Versioned content with hashes
 - **prompt_labels**: Label -> version mappings
 - **datasets**: Evaluation datasets
-- **dataset_rows**: Individual test cases
 - **eval_specs**: Evaluation configurations
 - **eval_runs**: Evaluation execution records
 - **eval_item_results**: Per-row evaluation results
@@ -306,5 +422,5 @@ MIT
 1. Fork the repository
 2. Create a feature branch
 3. Make your changes
-4. Run tests: `pnpm test`
+4. Run tests: `pytest`
 5. Submit a pull request

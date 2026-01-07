@@ -4,39 +4,46 @@ Demo projects showing local-promptops workflow with multiple prompt versions and
 
 ## Prerequisites
 
-### LLM API Keys
+### LLM Authentication
 
-Set up at least one provider:
+The CLI uses Google Vertex AI / Gemini for LLM operations:
 
 ```bash
-# OpenAI (recommended for demos)
-export OPENAI_API_KEY=sk-...
+# Option 1: Vertex AI (GCP) - recommended
+gcloud auth application-default login
 
-# Anthropic (optional)
+# Option 2: Gemini API key
+export GEMINI_API_KEY=your-api-key
+
+# Option 3: Other providers (for direct API demos)
+export OPENAI_API_KEY=sk-...
 export ANTHROPIC_API_KEY=sk-ant-...
 ```
 
 ### Install Dependencies
 
 ```bash
-# From examples/ directory
-cd ts-demo && pnpm install && cd ..
-cd py-demo && pip install -e . && cd ..
+# Python CLI (required)
+cd ../packages/cli
+python3 -m venv .venv
+source .venv/bin/activate
+pip install -e .
+
+# Python demo
+cd ../examples/py-demo
+pip install -e .
 ```
 
 ## Quick Start
 
 ```bash
-# TypeScript Demo (with real LLM calls)
-cd ts-demo
-npm run setup           # Initialize database
-npm run demo            # Run greeting demo with GPT-4o-mini
-npm run demo:claude     # Run with Claude 3 Haiku
+# Test LLM integration
+promptops llm test "Hello, world!"
 
-# Python Demo (with real LLM calls)
+# Python Demo (with real LLM calls via Gemini)
 cd py-demo
 python scripts/setup.py
-python -m src.demo      # Run greeting demo with GPT-4o-mini
+python -m src.demo      # Run greeting demo with Gemini
 ```
 
 ## What's Included
@@ -47,7 +54,7 @@ Each prompt has its own version history (per-prompt versioning):
 
 ```
 prompts/
-├── greeting/               # Greeting prompt versions
+├── greeting/               # Greeting prompt versions (Markdown format)
 │   ├── v1.prompt.md        # Basic functionality
 │   ├── v2.prompt.md        # Added conditionals
 │   └── v3.prompt.md        # Full-featured with loops
@@ -55,51 +62,48 @@ prompts/
 │   ├── v1.prompt.md
 │   ├── v2.prompt.md
 │   └── v3.prompt.md
-└── summarizer/             # Summarizer prompt versions
-    ├── v1.prompt.md
-    ├── v2.prompt.md
-    └── v3.prompt.md
+├── summarizer/             # Summarizer prompt versions
+│   ├── v1.prompt.md
+│   ├── v2.prompt.md
+│   └── v3.prompt.md
+├── summary/
+│   └── v1.yaml             # YAML format (multiple prompts per file)
+└── qa/
+    └── v1.yaml             # Q&A prompts in YAML format
 ```
+
+**Supported formats**:
+- `.prompt.md` - Single prompt with YAML frontmatter
+- `.yaml` - Multiple prompts per file
 
 **Note**: Versions are scoped per-prompt, not global. Each prompt maintains its own independent v1, v2, v3... sequence.
-
-### TypeScript Demo (`ts-demo/`)
-
-```bash
-# Setup
-npm run setup              # Initialize database
-
-# Demos with Real LLM Calls
-npm run demo               # Greeting demo (GPT-4o-mini)
-npm run demo:staging       # Test staging label
-npm run demo:claude        # Use Claude 3 Haiku
-npm run chat               # Chat assistant demo
-npm run chat:claude        # Chat with Claude
-npm run summarize          # Summarizer demo
-npm run compare            # Compare versions
-npm run stats              # View statistics
-
-# Run Ingestion
-npm run export-runs        # Export runs to JSONL with real LLM
-npm run import-runs        # Import runs from JSONL
-npm run runs-to-dataset    # Convert runs to eval dataset
-```
 
 ### Python Demo (`py-demo/`)
 
 ```bash
 # Setup
 python scripts/setup.py              # Initialize database
-python -m src.demo                   # Basic greeting demo
+python -m src.demo                   # Basic greeting demo (uses Gemini)
 PROMPT_LABEL=staging python -m src.demo  # Test staging label
 python -m src.chat                   # Chat assistant demo
 python -m src.summarize              # Summarizer demo
 python -m src.compare_versions       # Compare versions
 python -m src.view_stats             # View statistics
-# Run evals from imported specs
+
+# Run evals with LLM
+promptops eval run examples/evals/greeting-quality.eval.yaml
+
+# Run evals without LLM (sync mode)
 promptops eval run examples/evals/greeting-quality.eval.yaml --sync
-# Run Ingestion
-python -m src.export_runs                # Export runs to JSONL with real LLM
+
+# Export runs to JSONL
+python -m src.export_runs
+
+# NEW: Vertex AI native evaluation
+python scripts/run_vertexai_eval.py
+
+# NEW: Prompt workflow demo (import, add, label, diff)
+python scripts/prompt_workflow.py
 ```
 
 ## Prompt Evolution
@@ -146,28 +150,27 @@ After setup, labels are configured as:
 
 1. **Run production** (stable v2)
    ```bash
-   npm run demo  # or python -m src.demo
+   python -m src.demo
    ```
 
 2. **Test staging** (new v3)
    ```bash
-   npm run demo:staging  # or PROMPT_LABEL=staging python -m src.demo
+   PROMPT_LABEL=staging python -m src.demo
    ```
 
 3. **Compare outputs**
    ```bash
-   npm run compare  # or python -m src.compare_versions
+   python -m src.compare_versions
    ```
 
 4. **View metrics**
    ```bash
-   npm run stats  # or python -m src.view_stats
+   python -m src.view_stats
    ```
 
-5. **Promote to production**
+5. **Promote to production** (via CLI)
    ```bash
-   # CLI not yet published to npm, use local path:
-   node ../packages/cli/dist/index.js label set greeting production 3 --force
+   promptops label set greeting production 3 --force
    ```
 
 ## Run Ingestion System
@@ -243,16 +246,6 @@ The `prompt` field supports three reference types:
 | `error` | string | Error message if `status: "error"` |
 | `metadata` | object | Additional context (model, env, etc.) |
 
-### Export Runs (TypeScript)
-
-```bash
-# Export runs with real LLM calls
-cd ts-demo
-npm run export-runs
-
-# Output: ../runs/exported-runs.jsonl
-```
-
 ### Export Runs (Python)
 
 ```bash
@@ -284,44 +277,9 @@ promptops runs import runs/sample-runs.jsonl
 5. Select runs to import
 6. Click Import
 
-#### Programmatically (TypeScript)
-
-```typescript
-import { RunQueries, parseRunsJsonl, resolvePromptRef } from '@local-promptops/core';
-
-const db = new Database('.promptops/prompts.db');
-const runQueries = new RunQueries(db);
-
-// Parse JSONL content
-const records = parseRunsJsonl(jsonlContent);
-
-// Resolve prompt references and import
-for (const record of records) {
-  const resolved = resolvePromptRef(db, record.prompt);
-  if (resolved.versionId) {
-    runQueries.createRun({
-      promptVersionId: resolved.versionId,
-      promptName: resolved.promptName,
-      input: record.input,
-      output: record.output,
-      // ... other fields
-    });
-  }
-}
-```
-
 ### Create Dataset from Runs
 
-Convert imported runs into evaluation datasets:
-
-```bash
-# TypeScript
-cd ts-demo
-npm run runs-to-dataset [prompt-name] [dataset-name] [limit]
-
-# Example
-npm run runs-to-dataset greeting greeting-golden 20
-```
+Convert imported runs into evaluation datasets via VS Code extension or programmatically.
 
 The transformation:
 - `run.input` → `dataset.input`
@@ -376,23 +334,23 @@ What brings you here today?
 
 ## Running Evaluations
 
-Evaluate prompts with LLM-as-judge scoring.
+Evaluate prompts with LLM-as-judge scoring using Google Gemini.
 
 ### With LLM Execution
 
-Run evaluations against a real LLM to test prompt quality:
+Run evaluations against Gemini to test prompt quality:
 
 ```bash
-# Set API key for your provider
-export OPENAI_API_KEY=sk-...
+# Authenticate (choose one)
+gcloud auth application-default login
 # or
-export ANTHROPIC_API_KEY=sk-ant-...
+export GEMINI_API_KEY=your-api-key
 
-# Run evaluation with GPT-4
-promptops eval run examples/evals/greeting-quality.eval.yaml --model gpt-4
+# Run evaluation with default model (gemini-2.5-flash)
+promptops eval run examples/evals/greeting-quality.eval.yaml
 
-# Run evaluation with Claude
-promptops eval run examples/evals/summarizer-eval.eval.yaml --model claude-3-opus-20240229
+# Run evaluation with specific model
+promptops eval run examples/evals/summarizer-eval.eval.yaml --model gemini-2.5-pro
 ```
 
 ### Sync Mode (No LLM)
@@ -409,6 +367,7 @@ promptops eval run examples/evals/greeting-quality.eval.yaml --sync
 |------|-------------|
 | `evals/greeting-quality.eval.yaml` | LLM-as-judge with rubric for greeting quality |
 | `evals/summarizer-eval.eval.yaml` | Multi-scorer eval (regex + multiple llm_judge) |
+| `evals/vertexai-quality.eval.yaml` | **Vertex AI native eval** (uses `label: eval`) |
 
 ### Example Datasets
 
@@ -416,6 +375,18 @@ promptops eval run examples/evals/greeting-quality.eval.yaml --sync
 |------|-------------|
 | `datasets/greeting-inputs.jsonl` | Test inputs for greeting prompt |
 | `datasets/summarizer-inputs.jsonl` | Test inputs for summarizer prompt |
+| `datasets/eval-responses.jsonl` | Pre-generated responses for Vertex AI eval |
+
+### Vertex AI Native Evaluation
+
+Use `label: eval` to run Vertex AI's built-in evaluation metrics on pre-generated responses:
+
+```bash
+# Run Vertex AI native evaluation
+promptops eval run evals/vertexai-quality.eval.yaml
+```
+
+See `evals/vertexai-quality.eval.yaml` for configuration. Dataset must have `prompt` and `response` columns.
 
 #### Auto-Discovery (VS Code Extension)
 
@@ -451,24 +422,11 @@ examples/
 │   └── summarizer-inputs.jsonl
 ├── runs/                   # Run ingestion examples
 │   └── sample-runs.jsonl   # Sample JSONL for import testing
-├── ts-demo/                # TypeScript demo
-│   ├── package.json
-│   ├── scripts/setup.js
-│   ├── src/
-│   │   ├── demo.ts            # Greeting demo with real LLM
-│   │   ├── chat.ts            # Chat demo with real LLM
-│   │   ├── summarize.ts       # Summarizer demo
-│   │   ├── compare-versions.ts
-│   │   ├── view-stats.ts
-│   │   ├── export-runs.ts     # Export runs to JSONL
-│   │   ├── import-runs.ts     # Import runs from JSONL
-│   │   └── runs-to-dataset.ts # Convert runs to dataset
-│   └── README.md
 └── py-demo/                # Python demo
     ├── pyproject.toml
     ├── scripts/setup.py
     ├── src/
-    │   ├── demo.py            # Greeting demo with real LLM
+    │   ├── demo.py            # Greeting demo with Gemini
     │   ├── chat.py            # Chat demo
     │   ├── summarize.py       # Summarizer demo
     │   ├── compare_versions.py

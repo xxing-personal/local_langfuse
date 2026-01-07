@@ -1,1 +1,2 @@
-# Test package
+"""Tests for local_promptops SDK."""
+

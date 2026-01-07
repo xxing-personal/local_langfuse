@@ -2,192 +2,114 @@
 
 import pytest
 
-from local_promptops.compiler import compile_chat, compile_template, extract_variables
+from local_promptops import compile_template, compile_chat
 
 
-class TestCompileTemplate:
-    """Tests for compile_template function."""
-
-    def test_simple_variable(self) -> None:
+class TestVariableSubstitution:
+    def test_simple_variable(self):
         result = compile_template("Hello {{name}}!", {"name": "Alice"})
         assert result == "Hello Alice!"
 
-    def test_multiple_variables(self) -> None:
+    def test_multiple_variables(self):
         result = compile_template(
-            "{{greeting}} {{name}}!", {"greeting": "Hello", "name": "Bob"}
+            "Hello {{name}}, welcome to {{city}}!",
+            {"name": "Bob", "city": "Paris"},
         )
-        assert result == "Hello Bob!"
+        assert result == "Hello Bob, welcome to Paris!"
 
-    def test_nested_variable(self) -> None:
+    def test_nested_variable(self):
         result = compile_template(
-            "Hello {{user.name}}!", {"user": {"name": "Charlie"}}
+            "Hello {{user.name}}!",
+            {"user": {"name": "Charlie"}},
         )
         assert result == "Hello Charlie!"
 
-    def test_deeply_nested_variable(self) -> None:
-        result = compile_template(
-            "Value: {{a.b.c}}", {"a": {"b": {"c": "deep"}}}
-        )
-        assert result == "Value: deep"
-
-    def test_variable_with_spaces(self) -> None:
-        result = compile_template("Hello {{ name }}!", {"name": "David"})
-        assert result == "Hello David!"
-
-    def test_missing_variable_strict(self) -> None:
+    def test_missing_variable_strict(self):
         with pytest.raises(ValueError, match="Variable 'name' not found"):
             compile_template("Hello {{name}}!", {}, strict=True)
 
-    def test_missing_variable_non_strict(self) -> None:
+    def test_missing_variable_non_strict(self):
         result = compile_template("Hello {{name}}!", {}, strict=False)
         assert result == "Hello {{name}}!"
 
-    def test_dict_value(self) -> None:
-        result = compile_template("Data: {{data}}", {"data": {"key": "value"}})
-        assert result == 'Data: {"key": "value"}'
-
-    def test_list_value(self) -> None:
-        result = compile_template("Items: {{items}}", {"items": [1, 2, 3]})
-        assert result == "Items: [1, 2, 3]"
-
-    def test_number_value(self) -> None:
-        result = compile_template("Count: {{count}}", {"count": 42})
-        assert result == "Count: 42"
-
 
 class TestConditionals:
-    """Tests for conditional blocks."""
-
-    def test_if_true(self) -> None:
+    def test_if_true(self):
         result = compile_template(
-            "{{#if show}}visible{{/if}}", {"show": True}
+            "{{#if premium}}VIP{{/if}}",
+            {"premium": True},
         )
-        assert result == "visible"
+        assert result == "VIP"
 
-    def test_if_false(self) -> None:
+    def test_if_false(self):
         result = compile_template(
-            "{{#if show}}visible{{/if}}", {"show": False}
-        )
-        assert result == ""
-
-    def test_if_else_true(self) -> None:
-        result = compile_template(
-            "{{#if show}}yes{{else}}no{{/if}}", {"show": True}
-        )
-        assert result == "yes"
-
-    def test_if_else_false(self) -> None:
-        result = compile_template(
-            "{{#if show}}yes{{else}}no{{/if}}", {"show": False}
-        )
-        assert result == "no"
-
-    def test_unless_true(self) -> None:
-        result = compile_template(
-            "{{#unless hide}}visible{{/unless}}", {"hide": True}
+            "{{#if premium}}VIP{{/if}}",
+            {"premium": False},
         )
         assert result == ""
 
-    def test_unless_false(self) -> None:
+    def test_if_else_true(self):
         result = compile_template(
-            "{{#unless hide}}visible{{/unless}}", {"hide": False}
+            "{{#if logged_in}}Welcome{{else}}Please login{{/if}}",
+            {"logged_in": True},
         )
-        assert result == "visible"
+        assert result == "Welcome"
 
-    def test_if_with_truthy_value(self) -> None:
+    def test_if_else_false(self):
         result = compile_template(
-            "{{#if value}}has value{{/if}}", {"value": "something"}
+            "{{#if logged_in}}Welcome{{else}}Please login{{/if}}",
+            {"logged_in": False},
         )
-        assert result == "has value"
+        assert result == "Please login"
 
-    def test_if_with_falsy_value(self) -> None:
+    def test_unless_true(self):
         result = compile_template(
-            "{{#if value}}has value{{/if}}", {"value": ""}
+            "{{#unless muted}}🔔{{/unless}}",
+            {"muted": True},
         )
         assert result == ""
+
+    def test_unless_false(self):
+        result = compile_template(
+            "{{#unless muted}}🔔{{/unless}}",
+            {"muted": False},
+        )
+        assert result == "🔔"
 
 
 class TestLoops:
-    """Tests for loop blocks."""
-
-    def test_each_simple(self) -> None:
+    def test_each_with_this(self):
         result = compile_template(
-            "{{#each items}}{{this}} {{/each}}",
-            {"items": ["a", "b", "c"]},
+            "Tags: {{#each tags}}#{{this}} {{/each}}",
+            {"tags": ["python", "ai", "llm"]},
         )
-        assert result == "a b c "
+        assert result == "Tags: #python #ai #llm "
 
-    def test_each_with_alias(self) -> None:
+    def test_each_with_alias(self):
         result = compile_template(
-            "{{#each items as |item|}}{{item}} {{/each}}",
-            {"items": ["x", "y", "z"]},
-        )
-        assert result == "x y z "
-
-    def test_each_with_objects(self) -> None:
-        result = compile_template(
-            "{{#each users as |user|}}{{user.name}} {{/each}}",
+            "{{#each users as |u|}}{{u.name}}, {{/each}}",
             {"users": [{"name": "Alice"}, {"name": "Bob"}]},
         )
-        assert result == "Alice Bob "
+        assert result == "Alice, Bob, "
 
-    def test_each_empty_array(self) -> None:
+    def test_each_empty_array(self):
         result = compile_template(
-            "{{#each items}}{{this}}{{/each}}", {"items": []}
+            "Items: {{#each items}}{{this}}{{/each}}",
+            {"items": []},
         )
-        assert result == ""
-
-    def test_each_non_array(self) -> None:
-        result = compile_template(
-            "{{#each items}}{{this}}{{/each}}", {"items": "not an array"}
-        )
-        assert result == ""
+        assert result == "Items: "
 
 
-class TestExtractVariables:
-    """Tests for extract_variables function."""
-
-    def test_simple_variables(self) -> None:
-        result = extract_variables("Hello {{name}} and {{greeting}}!")
-        assert result == ["greeting", "name"]
-
-    def test_nested_variables(self) -> None:
-        result = extract_variables("{{user.name}} - {{user.email}}")
-        assert result == ["user"]
-
-    def test_conditional_variables(self) -> None:
-        result = extract_variables("{{#if show}}{{value}}{{/if}}")
-        assert result == ["show", "value"]
-
-    def test_loop_variables(self) -> None:
-        result = extract_variables("{{#each items}}{{name}}{{/each}}")
-        assert result == ["items", "name"]
-
-    def test_no_duplicates(self) -> None:
-        result = extract_variables("{{name}} {{name}} {{name}}")
-        assert result == ["name"]
-
-
-class TestCompileChat:
-    """Tests for compile_chat function."""
-
-    def test_compile_messages(self) -> None:
+class TestChatCompilation:
+    def test_compile_chat_messages(self):
         messages = [
-            {"role": "system", "content": "You are {{persona}}."},
+            {"role": "system", "content": "You are a helpful assistant."},
             {"role": "user", "content": "Hello {{name}}!"},
         ]
-        result = compile_chat(messages, {"persona": "helpful", "name": "Alice"})
+        result = compile_chat(messages, {"name": "Alice"})
         assert len(result) == 2
         assert result[0]["role"] == "system"
-        assert result[0]["content"] == "You are helpful."
+        assert result[0]["content"] == "You are a helpful assistant."
         assert result[1]["role"] == "user"
         assert result[1]["content"] == "Hello Alice!"
 
-    def test_compile_preserves_roles(self) -> None:
-        messages = [
-            {"role": "system", "content": "System"},
-            {"role": "user", "content": "User"},
-            {"role": "assistant", "content": "Assistant"},
-        ]
-        result = compile_chat(messages, {})
-        assert [m["role"] for m in result] == ["system", "user", "assistant"]

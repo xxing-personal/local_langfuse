@@ -2,7 +2,7 @@
 
 import json
 import re
-from typing import Any
+from typing import Any, List
 
 from .types import Message
 
@@ -15,6 +15,7 @@ def compile_template(template: str, variables: dict[str, Any], *, strict: bool =
     - {{variable}} - Simple variable substitution
     - {{variable.path}} - Nested property access
     - {{#if condition}}...{{/if}} - Conditionals
+    - {{#unless condition}}...{{/unless}} - Negated conditionals
     - {{#each items}}...{{/each}} - Loops
 
     Args:
@@ -25,21 +26,15 @@ def compile_template(template: str, variables: dict[str, Any], *, strict: bool =
     Returns:
         The compiled string
     """
-    # Process conditionals first
     template = _process_conditionals(template, variables)
-
-    # Process loops
     template = _process_loops(template, variables)
-
-    # Process simple variable substitutions
     template = _process_variables(template, variables, strict=strict)
-
     return template
 
 
 def compile_chat(
-    messages: list[Message], variables: dict[str, Any], *, strict: bool = True
-) -> list[Message]:
+    messages: List[Message], variables: dict[str, Any], *, strict: bool = True
+) -> List[Message]:
     """
     Compile a list of chat messages with variable substitution.
 
@@ -57,7 +52,7 @@ def compile_chat(
     ]
 
 
-def extract_variables(template: str) -> list[str]:
+def extract_variables(template: str) -> List[str]:
     """
     Extract variable names from a template.
 
@@ -204,3 +199,4 @@ def _process_loops(template: str, variables: dict[str, Any]) -> str:
         return "".join(result)
 
     return each_pattern.sub(replace_each, template)
+

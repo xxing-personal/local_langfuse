@@ -15,7 +15,6 @@ Welcome to the Local PromptOps documentation. This guide covers managing prompts
 - [Evaluation Guide](./evaluation.md) - Datasets, specs, and scorers
 
 ### SDK Documentation
-- [TypeScript SDK](./sdk-typescript.md) - TypeScript/JavaScript integration
 - [Python SDK](./sdk-python.md) - Python integration
 
 ### Reference
@@ -26,8 +25,8 @@ Welcome to the Local PromptOps documentation. This guide covers managing prompts
 
 ### Integration
 - [VS Code Extension](./vscode-extension.md) - IDE integration guide
-- [LLM Provider Examples](./llm-providers.md) - OpenAI and Anthropic
-- [Runs and Observability](./runs-observability.md) - JSONL ingestion and run tooling
+- [LLM Integration](./llm-integration.md) - Google Vertex AI / Gemini
+- [Runs and Observability](./runs-observability.md) - Run logging and tracking
 
 ---
 
@@ -35,11 +34,12 @@ Welcome to the Local PromptOps documentation. This guide covers managing prompts
 
 Local PromptOps is a local-first toolkit for:
 
-- Prompt versioning with immutable versions and movable labels
-- Template compilation with variables, conditionals, and loops
-- Evaluation runs from the CLI (sync compile-only or async LLM-backed)
-- Observability logging via SDKs (runs, latency, tokens, cost)
-- VS Code extension for browsing and editing prompts in a virtual file system
+- **Prompt versioning** with immutable versions and movable labels
+- **Template compilation** with variables, conditionals, and loops
+- **LLM integration** via Google Vertex AI / Gemini models
+- **Evaluation runs** with multiple scorers including LLM judge
+- **Observability logging** via SDKs (runs, latency, tokens, cost)
+- **VS Code extension** for browsing and editing prompts
 
 All data is stored locally in SQLite. No cloud services are required for prompt management.
 
@@ -52,35 +52,54 @@ promptops init
 # Import a prompt
 promptops prompt import greeting.prompt.md
 
-# Promote to production (protected label)
-promptops label set greeting production 1 --force
+# Test LLM integration
+promptops llm test "Hello, world!"
+
+# Run an evaluation
+promptops eval run my-eval.yaml
 ```
 
-```typescript
-// Use in your application
-import { PromptManager } from '@local-promptops/sdk';
+```python
+# Use in your application
+from local_promptops import PromptManager, create_provider
 
-const manager = new PromptManager('.promptops/prompts.db');
-const prompt = manager.getPrompt('greeting');
-const message = manager.compile(prompt, { name: 'Alice' });
-// "Hello Alice!"
+# Prompt management
+with PromptManager('.promptops/prompts.db') as manager:
+    prompt = manager.get_prompt('greeting')
+    message = manager.compile(prompt, {'name': 'Alice'})
+    # "Hello Alice!"
+
+# Direct LLM usage
+provider = create_provider()
+response = provider.generate("What is Python?")
+print(response.text)
 ```
 
 ## Architecture Overview
 
 ```
 ┌─────────────────────────────────────────────────────────────┐
-│                     Your Application                         │
+│                    VS Code Extension                         │
 ├─────────────────────────────────────────────────────────────┤
-│   TypeScript SDK          │         Python SDK              │
-│   @local-promptops/sdk    │         local-promptops         │
-├─────────────────────────────────────────────────────────────┤
-│                    SQLite Database                           │
-│                  .promptops/prompts.db                       │
-├─────────────────────────────────────────────────────────────┤
-│   CLI                     │         VS Code Extension       │
-│   @local-promptops/cli    │         promptops-vscode        │
-└─────────────────────────────────────────────────────────────┘
+│  Read Operations (fast)     │  LLM Operations (consistent)  │
+│  ─────────────────────────  │  ───────────────────────────  │
+│  • better-sqlite3 direct    │  • Routes through Python      │
+│  • Local TypeScript utils   │  • Google Vertex AI / Gemini  │
+└─────────────────┬───────────┴───────────────┬───────────────┘
+                  │                           │
+                  │                           ▼
+                  │               ┌───────────────────────┐
+                  │               │  Python Backend       │
+                  │               │  (promptops serve)    │
+                  │               ├───────────────────────┤
+                  │               │  • Google GenAI SDK   │
+                  │               │  • Compile + Chat     │
+                  │               │  • Eval Runner        │
+                  ▼               └───────────────────────┘
+        ┌─────────────────┐
+        │  SQLite DB      │
+        │  .promptops/    │
+        └─────────────────┘
 ```
 
 ## Key Design Principles
@@ -94,19 +113,43 @@ Once created, prompt versions never change. This ensures reproducibility and aud
 ### 3. Label-Based Deployment
 Labels are movable pointers to versions. Move `production` from v1 to v2 without changing application code.
 
-### 4. Read-Only SDKs
-SDKs can read prompts and log runs. Label management is done via CLI or VS Code.
+### 4. Hybrid Architecture
+- **Fast reads**: Direct SQLite access in TypeScript extension
+- **Consistent LLM**: All LLM calls route through Python backend
 
 ### 5. Observable by Default
 Every LLM call can be logged with full context for debugging and cost tracking.
 
-## Notes on Current Scope
+## LLM Integration
 
-- The CLI is the source of truth for evaluations. The VS Code extension runs evals by invoking the CLI in a terminal.
-- Run replay and prompt preview commands exist in the extension but are currently stubs.
+Local PromptOps uses Google Vertex AI / Gemini for LLM operations:
+
+```bash
+# Authentication options:
+
+# Option 1: Vertex AI (GCP)
+gcloud auth application-default login
+
+# Option 2: Gemini API key
+export GEMINI_API_KEY=your-api-key
+```
+
+Available models:
+- `gemini-2.5-flash` (default) - Fast and efficient
+- `gemini-2.5-pro` - Most capable
+- `gemini-2.0-flash` - Previous generation
+
+## Packages
+
+| Package | Description | Language |
+|---------|-------------|----------|
+| `packages/cli` | CLI + Core + LLM + Server | Python |
+| `packages/extension` | VS Code extension | TypeScript |
+| `sdk-python` | Lightweight SDK | Python |
 
 ## Next Steps
 
 1. [Quick Start Guide](./getting-started.md) - Set up your first prompt
 2. [Core Concepts](./concepts.md) - Understand versioning and labels
 3. [CLI Reference](./cli-reference.md) - Full command documentation
+4. [LLM Integration](./llm-integration.md) - Configure Google Vertex AI

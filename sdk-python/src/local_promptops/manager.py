@@ -3,10 +3,10 @@
 import json
 import secrets
 import sqlite3
-from typing import Any
+from typing import Any, List, Optional, Union
 
 from .compiler import compile_chat, compile_template
-from .types import GetPromptOptions, Message, PromptRef, PromptSummary, Run, RunParams
+from .types import Message, PromptRef, PromptSummary, Run, RunParams
 
 
 def _generate_id() -> str:
@@ -20,6 +20,16 @@ class PromptManager:
     - Fetching prompts by name, label, or version
     - Compiling prompts with variables
     - Logging runs for observability
+
+    Usage:
+        with PromptManager(".promptops/prompts.db") as manager:
+            prompt = manager.get_prompt("greeting")
+            result = manager.compile(prompt, {"name": "Alice"})
+            manager.log_run(RunParams(
+                prompt_version_id=prompt.version_id,
+                input={"name": "Alice"},
+                output=result,
+            ))
     """
 
     def __init__(self, db_path: str) -> None:
@@ -38,8 +48,8 @@ class PromptManager:
         self,
         name: str,
         *,
-        label: str | None = None,
-        version: int | None = None,
+        label: Optional[str] = None,
+        version: Optional[int] = None,
     ) -> PromptRef:
         """
         Get a prompt by name, optionally specifying a label or version.
@@ -62,7 +72,6 @@ class PromptManager:
         cursor = self._conn.cursor()
 
         if version is not None:
-            # Fetch by specific version
             cursor.execute(
                 """
                 SELECT pv.id as version_id, pv.version_int, pv.content, pv.config_json,
@@ -78,7 +87,6 @@ class PromptManager:
             if not row:
                 raise ValueError(f'Prompt "{name}" version {version} not found')
         else:
-            # Fetch by label (default: production)
             label = label or "production"
             cursor.execute(
                 """
@@ -111,7 +119,7 @@ class PromptManager:
         variables: dict[str, Any],
         *,
         strict: bool = True,
-    ) -> str | list[Message]:
+    ) -> Union[str, List[Message]]:
         """
         Compile a prompt with the given variables.
 
@@ -174,7 +182,7 @@ class PromptManager:
 
         return run_id
 
-    def get_run(self, run_id: str) -> Run | None:
+    def get_run(self, run_id: str) -> Optional[Run]:
         """
         Get a run by ID.
 
@@ -217,7 +225,7 @@ class PromptManager:
             metadata=json.loads(row["metadata_json"]) if row["metadata_json"] else None,
         )
 
-    def list_prompts(self) -> list[PromptSummary]:
+    def list_prompts(self) -> List[PromptSummary]:
         """
         List all prompts.
 
@@ -257,3 +265,4 @@ class PromptManager:
     def __exit__(self, *args: object) -> None:
         """Context manager exit."""
         self.close()
+

@@ -1,0 +1,6 @@
+{"prompt": "What is Python?", "response": "Python is a high-level, interpreted programming language known for its clear syntax and readability. It supports multiple programming paradigms including procedural, object-oriented, and functional programming.", "reference": "Python is a popular programming language."}
+{"prompt": "Explain machine learning in simple terms.", "response": "Machine learning is a type of artificial intelligence where computers learn patterns from data instead of being explicitly programmed. It's like teaching a computer by showing examples rather than giving step-by-step instructions.", "reference": "Machine learning is a subset of AI that learns from data."}
+{"prompt": "What is the capital of France?", "response": "The capital of France is Paris.", "reference": "Paris"}
+{"prompt": "Write a haiku about coding.", "response": "Lines of code flow swift\nBugs emerge then fade away\nProgram comes alive", "reference": "A haiku about programming."}
+{"prompt": "Explain what an API is.", "response": "An API (Application Programming Interface) is a set of rules and protocols that allows different software applications to communicate with each other. Think of it as a waiter in a restaurant - it takes your order to the kitchen and brings back your food.", "reference": "API is an interface for software communication."}
+

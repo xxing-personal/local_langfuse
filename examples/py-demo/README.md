@@ -106,6 +106,7 @@ After setup:
 |-------|---------|---------|
 | production | v2 | Stable, tested |
 | staging | v3 | Testing new features |
+| eval | - | Vertex AI eval mode (skips LLM generation) |
 | latest | v3 | Most recent |
 
 ## Project Structure
@@ -116,17 +117,49 @@ py-demo/
 │   └── prompts.db          # SQLite database
 ├── scripts/
 │   ├── __init__.py
-│   └── setup.py            # Database initialization
+│   ├── setup.py                # Database initialization
+│   ├── run_vertexai_eval.py    # Vertex AI evaluation demo
+│   └── prompt_workflow.py      # Full prompt workflow demo
 ├── src/
 │   ├── __init__.py
 │   ├── demo.py             # Basic greeting demo
 │   ├── chat.py             # Chat assistant demo
 │   ├── summarize.py        # Summarizer demo
 │   ├── compare_versions.py # Version comparison
-│   └── view_stats.py       # Statistics viewer
+│   ├── view_stats.py       # Statistics viewer
+│   └── export_runs.py      # Export runs to JSONL
 ├── pyproject.toml
 └── README.md
 ```
+
+## New Demo Scripts
+
+### Vertex AI Evaluation
+
+```bash
+python scripts/run_vertexai_eval.py
+```
+
+Demonstrates:
+- Creating an `EvaluateClient`
+- Preparing evaluation DataFrames
+- Running Vertex AI native evaluation metrics
+- Viewing summary metrics and detailed results
+
+### Prompt Workflow
+
+```bash
+python scripts/prompt_workflow.py
+```
+
+Demonstrates the complete CLI workflow:
+1. List prompts in YAML file
+2. Import prompts from YAML
+3. Add versions with messages
+4. Set labels (production, staging, eval)
+5. List versions with labels
+6. Get prompt by label
+7. Diff file vs database
 
 ## Workflow Example
 
@@ -148,14 +181,15 @@ python -m src.view_stats
 # See run counts, latency, etc.
 
 # 5. Promote staging to production (CLI)
-# Note: CLI is not yet published to npm, use local path:
-node ../../packages/cli/dist/index.js label set greeting production 3 --force
+promptops prompt label greeting production --version 3
 ```
 
 ## Integration Example
 
+### Prompt Management
+
 ```python
-from local_promptops import PromptManager, RunParams
+from local_promptops import PromptManager, create_provider
 import os
 
 # Get label from environment
@@ -172,14 +206,33 @@ with PromptManager(".promptops/prompts.db") as manager:
         "interests": ["AI", "Python"],
     })
 
-    # Use result with your LLM...
+    # Use with LLM provider
+    provider = create_provider()
+    response = provider.generate(str(result))
+    print(response.text)
+```
 
-    # Log the run
-    manager.log_run(RunParams(
-        prompt_version_id=prompt.version_id,
-        input={"name": "Alice"},
-        output=result,
-        label_used=LABEL,
-        latency_ms=150,
-    ))
+### Vertex AI Evaluation
+
+```python
+import pandas as pd
+from local_promptops.llm import create_eval_client
+
+# Create evaluation client
+eval_client = create_eval_client()
+
+# Prepare evaluation dataset
+eval_df = pd.DataFrame({
+    'prompt': ['What is Python?', 'Explain AI'],
+    'response': ['Python is a programming language...', 'AI is...'],
+    'reference': ['Python is...', 'AI stands for...'],
+})
+
+# Run Vertex AI evaluation
+result = eval_client.evaluate(
+    dataset=eval_df,
+    metrics=['text_quality', 'coherence', 'fluency']
+)
+
+print(result.summary_metrics)
 ```
