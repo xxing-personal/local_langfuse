@@ -5,8 +5,13 @@
   "version": "0.1.7",
   "publisher": "local-promptops",
   "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/local-promptops/local-promptops"
+  },
   "engines": {
-    "vscode": "^1.85.0"
+    "vscode": "^1.85.0",
+    "node": ">=18.0.0"
   },
   "categories": [
     "Other",
@@ -125,6 +130,18 @@
         "title": "Export Prompt",
         "category": "PromptOps",
         "icon": "$(export)"
+      },
+      {
+        "command": "promptops.prompt.add",
+        "title": "Add Prompt from File",
+        "category": "PromptOps",
+        "icon": "$(add)"
+      },
+      {
+        "command": "promptops.prompt.diffFile",
+        "title": "Diff Prompt File vs Database",
+        "category": "PromptOps",
+        "icon": "$(diff)"
       },
       {
         "command": "promptops.prompt.open",
@@ -391,6 +408,16 @@
           "group": "3_io"
         },
         {
+          "command": "promptops.prompt.add",
+          "when": "view == promptops.prompts",
+          "group": "3_io"
+        },
+        {
+          "command": "promptops.prompt.diffFile",
+          "when": "view == promptops.prompts",
+          "group": "3_io"
+        },
+        {
           "command": "promptops.prompt.removeLabel",
           "when": "view == promptops.prompts && viewItem == promptLabel",
           "group": "1_label"
@@ -643,38 +670,40 @@
     ]
   },
   "scripts": {
-    "vscode:prepublish": "pnpm run build:prod",
-    "build": "node esbuild.mjs && pnpm run build:webviews",
-    "build:prod": "node esbuild.mjs --production && pnpm run build:webviews",
+    "vscode:prepublish": "npm run build:prod",
+    "build": "node esbuild.mjs && npm run build:webviews",
+    "build:prod": "node esbuild.mjs --production && npm run build:webviews",
     "build:webviews": "node scripts/build-webviews.js",
-    "rebuild:native": "npm_config_build_from_source=true npm_config_runtime=electron npm_config_target=37.7.0 npm_config_dist_url=https://electronjs.org/headers pnpm rebuild better-sqlite3",
+    "rebuild:native": "npm_config_build_from_source=true npm_config_runtime=electron npm_config_target=34.3.4 npm_config_dist_url=https://electronjs.org/headers npm rebuild better-sqlite3",
     "watch": "node esbuild.mjs --watch",
     "test": "echo 'No tests yet'",
     "test:watch": "vitest",
     "lint": "eslint src --ext ts",
     "clean": "rm -rf dist out",
-    "package": "pnpm run rebuild:native && pnpm run build:prod && vsce package --no-dependencies --skip-license"
+    "package": "npm run rebuild:native && npm run build:prod && vsce package --no-dependencies --skip-license"
   },
   "dependencies": {
-    "@local-promptops/core": "workspace:*",
-    "better-sqlite3": "^11.0.0",
+    "axios": "^1.6.0",
+    "better-sqlite3": "^11.10.0",
     "clsx": "^2.1.1",
+    "js-yaml": "^4.1.0",
     "lucide-react": "^0.562.0",
     "react": "^19.2.3",
     "react-dom": "^19.2.3",
     "react-markdown": "^10.1.0",
-    "react-syntax-highlighter": "^15.6.1",
     "react-router-dom": "^7.11.0",
+    "react-syntax-highlighter": "^15.6.1",
     "recharts": "^3.6.0",
     "tailwind-merge": "^3.4.0"
   },
   "devDependencies": {
     "@types/better-sqlite3": "^7.6.8",
+    "@types/js-yaml": "^4.0.9",
     "@types/node": "^20.10.0",
     "@types/react": "^19.2.7",
     "@types/react-dom": "^19.2.3",
-    "@types/react-syntax-highlighter": "^15.5.13",
     "@types/react-router-dom": "^5.3.3",
+    "@types/react-syntax-highlighter": "^15.5.13",
     "@types/vscode": "^1.85.0",
     "@vscode/test-electron": "^2.3.8",
     "@vscode/vsce": "^2.22.0",

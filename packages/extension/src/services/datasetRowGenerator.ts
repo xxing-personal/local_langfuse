@@ -9,14 +9,14 @@
 
 import * as vscode from 'vscode';
 import {
-  createProvider,
-  inferProviderFromModel,
   parseDatasetJsonl,
   validateDatasetRow,
   extractVariables,
+  createProvider,
+  inferProviderFromModel,
   type DatasetRow,
   type LLMProvider,
-} from '@local-promptops/core';
+} from '../utils/index.js';
 import { DatabaseService } from './database';
 
 export interface GenerateRowsRequest {

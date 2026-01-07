@@ -1,5 +1,5 @@
 import * as vscode from 'vscode';
-import { extractVariables } from '@local-promptops/core';
+import { extractVariables } from '../utils/index.js';
 
 export class VariableDecorationProvider implements vscode.Disposable {
   private readonly decorationType: vscode.TextEditorDecorationType;

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { DatabaseService } from '../services/database.js';
-import { parsePromptFile } from '@local-promptops/core';
+import { parsePromptFile } from '../utils/index.js';
 import { getPromptVariables } from './decorations.js';
 
 export class PromptCodeLensProvider implements vscode.CodeLensProvider {

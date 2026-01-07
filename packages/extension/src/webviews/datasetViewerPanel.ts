@@ -12,7 +12,7 @@ import {
   type ParseResult,
   type DatasetRow,
   type MediaRef,
-} from '@local-promptops/core';
+} from '../utils/index.js';
 
 const MAX_ROWS = 10000;
 

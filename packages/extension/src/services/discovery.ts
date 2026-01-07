@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'path';
 import { DatabaseService } from './database.js';
-import { validateDatasetRow } from '@local-promptops/core';
+import { validateDatasetRow } from '../utils/index.js';
 
 export class DatasetDiscoveryService implements vscode.Disposable {
   private watcher: vscode.FileSystemWatcher | undefined;

@@ -7,7 +7,8 @@ import { EvalsTreeProvider } from '../views/evals.js';
 import { RunsTreeProvider } from '../views/runs.js';
 import { RunImportTreeProvider, RunImportItem } from '../views/runImport.js';
 import { createPromptUri } from '../filesystem/provider.js';
-import { parsePromptFile, serializePromptFile, parseRunsJsonl, RunQueries } from '@local-promptops/core';
+import { parsePromptFile, serializePromptFile, parseRunsJsonl, parseDatasetJsonl, RunQueries, parseYamlPromptFile, listYamlPrompts, isYamlPromptFile, isPromptFile } from '../utils/index.js';
+import { PythonBridge } from '../services/pythonBridge.js';
 import { join } from 'path';
 import { EvalResultsPanel } from '../webviews/evalResultsPanel.js';
 import { EvalSpecEditorPanel } from '../webviews/evalSpecEditorPanel.js';
@@ -18,7 +19,6 @@ import {
   detectRequiredCapabilities,
   describeRequiredCapabilities,
 } from '../shared/llmModels.js';
-import { parseDatasetJsonl } from '@local-promptops/core';
 
 interface TreeProviders {
   prompts: PromptsTreeProvider;
@@ -161,7 +161,7 @@ export function registerCommands(
     })
   );
 
-  // Import prompt from file
+  // Import prompt from file (supports both .prompt.md and .yaml)
   context.subscriptions.push(
     vscode.commands.registerCommand('promptops.prompt.import', async () => {
       if (!dbService.isConnected) {
@@ -171,7 +171,7 @@ export function registerCommands(
 
       const files = await vscode.window.showOpenDialog({
         canSelectMany: true,
-        filters: { 'Prompt Files': ['prompt.md', 'md', 'txt'] },
+        filters: { 'Prompt Files': ['prompt.md', 'yaml', 'yml', 'md', 'txt'] },
         title: 'Select prompt file(s) to import',
       });
 
@@ -182,7 +182,175 @@ export function registerCommands(
         try {
           const content = await vscode.workspace.fs.readFile(file);
           const text = Buffer.from(content).toString('utf8');
-          const parsed = parsePromptFile(text);
+          const filePath = file.fsPath;
+
+          if (isYamlPromptFile(filePath)) {
+            // YAML file - may contain multiple prompts
+            const yamlPrompts = listYamlPrompts(text);
+            
+            if (yamlPrompts.length === 0) {
+              vscode.window.showWarningMessage(`No prompts found in ${filePath}`);
+              continue;
+            }
+
+            // If multiple prompts, ask which to import
+            let promptsToImport: string[] = yamlPrompts;
+            if (yamlPrompts.length > 1) {
+              const selected = await vscode.window.showQuickPick(
+                [{ label: 'All', picked: true }, ...yamlPrompts.map(p => ({ label: p, picked: false }))],
+                { 
+                  placeHolder: `Select prompts to import from ${file.path.split('/').pop()}`,
+                  canPickMany: true 
+                }
+              );
+              if (!selected || selected.length === 0) continue;
+              
+              if (selected.some(s => s.label === 'All')) {
+                promptsToImport = yamlPrompts;
+              } else {
+                promptsToImport = selected.map(s => s.label);
+              }
+            }
+
+            // Import selected prompts
+            const { prompts: parsedPrompts } = parseYamlPromptFile(text);
+            for (const yamlPrompt of parsedPrompts) {
+              if (!promptsToImport.includes(yamlPrompt.name)) continue;
+
+              let prompt = dbService.getPrompt(yamlPrompt.name);
+              if (!prompt) {
+                dbService.createPrompt(
+                  yamlPrompt.name,
+                  yamlPrompt.type,
+                  yamlPrompt.description
+                );
+                prompt = dbService.getPrompt(yamlPrompt.name)!;
+              }
+
+              dbService.createPromptVersion(prompt.id, yamlPrompt.content);
+              imported++;
+            }
+          } else {
+            // MD file - single prompt
+            const parsed = parsePromptFile(text);
+
+            let prompt = dbService.getPrompt(parsed.config.name);
+            if (!prompt) {
+              dbService.createPrompt(
+                parsed.config.name,
+                parsed.config.type,
+                parsed.config.description
+              );
+              prompt = dbService.getPrompt(parsed.config.name)!;
+            }
+
+            dbService.createPromptVersion(prompt.id, parsed.content);
+            imported++;
+          }
+        } catch (error) {
+          vscode.window.showWarningMessage(`Failed to import ${file.fsPath}: ${(error as Error).message}`);
+        }
+      }
+
+      if (imported > 0) {
+        vscode.window.showInformationMessage(`Imported ${imported} prompt(s)`);
+        providers.prompts.refresh();
+      }
+    })
+  );
+
+  // Add prompt from file with message
+  context.subscriptions.push(
+    vscode.commands.registerCommand('promptops.prompt.add', async (fileUri?: vscode.Uri) => {
+      if (!dbService.isConnected) {
+        vscode.window.showErrorMessage('Database not initialized. Run "PromptOps: Initialize Database" first.');
+        return;
+      }
+
+      // Get file path
+      let filePath: string;
+      if (fileUri) {
+        filePath = fileUri.fsPath;
+      } else {
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { 'Prompt Files': ['prompt.md', 'yaml', 'yml', 'md'] },
+          title: 'Select prompt file to add',
+        });
+        if (!files || files.length === 0) return;
+        filePath = files[0].fsPath;
+      }
+
+      const content = await vscode.workspace.fs.readFile(vscode.Uri.file(filePath));
+      const text = Buffer.from(content).toString('utf8');
+
+      // For YAML files, pick which prompt to add
+      let promptToImport: string | undefined;
+      if (isYamlPromptFile(filePath)) {
+        const yamlPrompts = listYamlPrompts(text);
+        if (yamlPrompts.length === 0) {
+          vscode.window.showErrorMessage('No prompts found in YAML file');
+          return;
+        }
+        if (yamlPrompts.length > 1) {
+          const selected = await vscode.window.showQuickPick(
+            yamlPrompts.map(p => ({ label: p })),
+            { placeHolder: 'Select prompt to add' }
+          );
+          if (!selected) return;
+          promptToImport = selected.label;
+        } else {
+          promptToImport = yamlPrompts[0];
+        }
+      }
+
+      // Get version message
+      const message = await vscode.window.showInputBox({
+        prompt: 'Enter version message (optional)',
+        placeHolder: 'e.g., "Updated greeting format"',
+      });
+
+      // Optional label
+      const label = await vscode.window.showInputBox({
+        prompt: 'Set label (optional, press Enter to skip)',
+        placeHolder: 'e.g., staging',
+      });
+
+      try {
+        // Try Python backend first for consistency
+        const pythonBridge = new PythonBridge();
+        const isBackendRunning = await pythonBridge.isServerRunning();
+
+        if (isBackendRunning) {
+          const result = await pythonBridge.addPrompt({
+            filePath,
+            promptToImport,
+            message: message || undefined,
+            label: label || undefined,
+          });
+          vscode.window.showInformationMessage(
+            `${result.action === 'created' ? 'Created' : 'Updated'} prompt → version ${result.version_int}`
+          );
+        } else {
+          // Fallback to direct database operations
+          let parsed;
+          if (isYamlPromptFile(filePath)) {
+            const { prompts } = parseYamlPromptFile(text);
+            const yamlPrompt = prompts.find(p => p.name === promptToImport);
+            if (!yamlPrompt) {
+              vscode.window.showErrorMessage(`Prompt "${promptToImport}" not found`);
+              return;
+            }
+            parsed = {
+              config: { name: yamlPrompt.name, type: yamlPrompt.type, description: message || yamlPrompt.description },
+              content: yamlPrompt.content,
+            };
+          } else {
+            parsed = parsePromptFile(text);
+            if (message) {
+              parsed.config.description = message;
+            }
+          }
 
           let prompt = dbService.getPrompt(parsed.config.name);
           if (!prompt) {
@@ -194,17 +362,125 @@ export function registerCommands(
             prompt = dbService.getPrompt(parsed.config.name)!;
           }
 
-          dbService.createPromptVersion(prompt.id, parsed.content);
-          imported++;
-        } catch (error) {
-          vscode.window.showWarningMessage(`Failed to import ${file.fsPath}: ${(error as Error).message}`);
+          const version = dbService.createPromptVersion(prompt.id, parsed.content);
+
+          if (label) {
+            dbService.setLabel(prompt.id, label, version.id);
+          }
+
+          vscode.window.showInformationMessage(
+            `Added prompt "${parsed.config.name}" version ${version.versionInt}`
+          );
         }
+
+        providers.prompts.refresh();
+      } catch (error) {
+        vscode.window.showErrorMessage(`Failed to add prompt: ${(error as Error).message}`);
+      }
+    })
+  );
+
+  // Diff prompt file against database
+  context.subscriptions.push(
+    vscode.commands.registerCommand('promptops.prompt.diffFile', async (fileUri?: vscode.Uri) => {
+      if (!dbService.isConnected) {
+        vscode.window.showErrorMessage('Database not initialized. Run "PromptOps: Initialize Database" first.');
+        return;
       }
 
-      if (imported > 0) {
-        vscode.window.showInformationMessage(`Imported ${imported} prompt(s)`);
-        providers.prompts.refresh();
+      // Get file path
+      let filePath: string;
+      if (fileUri) {
+        filePath = fileUri.fsPath;
+      } else {
+        const files = await vscode.window.showOpenDialog({
+          canSelectMany: false,
+          filters: { 'Prompt Files': ['prompt.md', 'yaml', 'yml', 'md'] },
+          title: 'Select prompt file to diff',
+        });
+        if (!files || files.length === 0) return;
+        filePath = files[0].fsPath;
       }
+
+      const content = await vscode.workspace.fs.readFile(vscode.Uri.file(filePath));
+      const text = Buffer.from(content).toString('utf8');
+
+      // For YAML files, pick which prompt to diff
+      let promptName: string | undefined;
+      let fileContent: string;
+
+      if (isYamlPromptFile(filePath)) {
+        const yamlPrompts = listYamlPrompts(text);
+        if (yamlPrompts.length === 0) {
+          vscode.window.showErrorMessage('No prompts found in YAML file');
+          return;
+        }
+        if (yamlPrompts.length > 1) {
+          const selected = await vscode.window.showQuickPick(
+            yamlPrompts.map(p => ({ label: p })),
+            { placeHolder: 'Select prompt to diff' }
+          );
+          if (!selected) return;
+          promptName = selected.label;
+        } else {
+          promptName = yamlPrompts[0];
+        }
+
+        const { prompts } = parseYamlPromptFile(text);
+        const yamlPrompt = prompts.find(p => p.name === promptName);
+        if (!yamlPrompt) {
+          vscode.window.showErrorMessage(`Prompt "${promptName}" not found`);
+          return;
+        }
+        fileContent = yamlPrompt.content;
+      } else {
+        const parsed = parsePromptFile(text);
+        promptName = parsed.config.name;
+        fileContent = parsed.content;
+      }
+
+      // Get database version
+      const prompt = dbService.getPrompt(promptName);
+      if (!prompt) {
+        vscode.window.showInformationMessage(`Prompt "${promptName}" not in database. This would be a new prompt.`);
+        return;
+      }
+
+      const latestVersion = dbService.getLatestPrompt(promptName);
+      if (!latestVersion) {
+        vscode.window.showErrorMessage('No versions found');
+        return;
+      }
+
+      const dbContent = latestVersion.content;
+
+      // Create temporary files for diff
+      const tmpDir = join(
+        vscode.workspace.workspaceFolders?.[0]?.uri.fsPath || '',
+        '.promptops',
+        'tmp'
+      );
+      
+      if (!fs.existsSync(tmpDir)) {
+        fs.mkdirSync(tmpDir, { recursive: true });
+      }
+
+      const dbFileName = `${promptName}.db-v${latestVersion.versionInt}.prompt.md`;
+      const fileFileName = `${promptName}.file.prompt.md`;
+      
+      const dbFilePath = join(tmpDir, dbFileName);
+      const fileFilePath = join(tmpDir, fileFileName);
+
+      fs.writeFileSync(dbFilePath, dbContent, 'utf8');
+      fs.writeFileSync(fileFilePath, fileContent, 'utf8');
+
+      // Open VS Code diff view
+      await vscode.commands.executeCommand(
+        'vscode.diff',
+        vscode.Uri.file(dbFilePath),
+        vscode.Uri.file(fileFilePath),
+        `${promptName}: Database v${latestVersion.versionInt} ↔ File`
+      );
     })
   );
 
@@ -632,9 +908,9 @@ export function registerCommands(
               const dataset = dbService.getDataset(datasetName);
               if (dataset?.blob) {
                 const jsonlContent = dataset.blob.toString('utf8');
-                const parsedRows = parseDatasetJsonl(jsonlContent);
+                const parseResult = parseDatasetJsonl(jsonlContent);
                 // Check if any row has images or audio
-                for (const parsed of parsedRows) {
+                for (const parsed of parseResult.lines) {
                   if (parsed.row) {
                     if (parsed.row.images && parsed.row.images.length > 0) hasImageRefs = true;
                     if (parsed.row.audio && parsed.row.audio.length > 0) hasAudioRefs = true;
@@ -913,14 +1189,15 @@ export function registerCommands(
 
       channel.appendLine(`Run ID: ${run.id}`);
       channel.appendLine(`Prompt: ${run.promptName}`);
-      channel.appendLine(`Time: ${new Date(run.createdAt).toLocaleString()}`);
+      channel.appendLine(`Time: ${new Date(run.startedAt).toLocaleString()}`);
 
       if (run.latencyMs !== null) {
         channel.appendLine(`Latency: ${run.latencyMs}ms`);
       }
 
-      if (run.tokenCount !== null) {
-        channel.appendLine(`Tokens: ${run.tokenCount}`);
+      const tokenCount = (run.tokensIn ?? 0) + (run.tokensOut ?? 0);
+      if (tokenCount > 0) {
+        channel.appendLine(`Tokens: ${tokenCount}`);
       }
 
       channel.appendLine('\nInput:');
@@ -931,22 +1208,26 @@ export function registerCommands(
       }
 
       channel.appendLine('\nOutput:');
-      try {
-        channel.appendLine(JSON.stringify(JSON.parse(run.outputJson), null, 2));
-      } catch {
-        channel.appendLine(run.outputJson);
+      if (run.outputJson) {
+        try {
+          channel.appendLine(JSON.stringify(JSON.parse(run.outputJson), null, 2));
+        } catch {
+          channel.appendLine(run.outputJson);
+        }
+      } else {
+        channel.appendLine('(no output)');
       }
 
-      if (run.error) {
-        channel.appendLine(`\nError: ${run.error}`);
+      if (run.errorText) {
+        channel.appendLine(`\nError: ${run.errorText}`);
       }
 
-      if (run.metadata) {
+      if (run.metadataJson) {
         channel.appendLine('\nMetadata:');
         try {
-          channel.appendLine(JSON.stringify(JSON.parse(run.metadata), null, 2));
+          channel.appendLine(JSON.stringify(JSON.parse(run.metadataJson), null, 2));
         } catch {
-          channel.appendLine(run.metadata);
+          channel.appendLine(run.metadataJson);
         }
       }
 

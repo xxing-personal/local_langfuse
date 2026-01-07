@@ -1,5 +1,12 @@
 import * as vscode from 'vscode';
-import type { ParsedRunRecord, ParseSummary } from '@local-promptops/core';
+import type { ParsedRunRecord } from '../utils/index.js';
+
+interface ParseSummary {
+  total: number;
+  ready: number;
+  warnings: number;
+  parseErrors: number;
+}
 
 type RunImportTreeItem = RunImportGroupItem | RunImportItem;
 
@@ -23,12 +30,12 @@ export class RunImportItem extends vscode.TreeItem {
   public checked: boolean;
 
   constructor(public readonly parsed: ParsedRunRecord, checked: boolean = false) {
-    const record = parsed.record;
+    const data = parsed.data;
     const resolution = parsed.resolution;
 
-    // Label format: "lineNumber. promptName - timestamp - latency"
-    const label = record
-      ? `${parsed.lineNumber}. ${record.prompt.name} - ${formatTime(record.started_at)} - ${record.latency_ms ?? '-'}ms`
+    // Label format: "lineNumber. promptName - latency"
+    const label = data
+      ? `${parsed.lineNumber}. ${data.promptName || 'unknown'} - ${data.latencyMs ?? '-'}ms`
       : `Line ${parsed.lineNumber}: Parse Error`;
 
     super(label, vscode.TreeItemCollapsibleState.None);
@@ -50,7 +57,7 @@ export class RunImportItem extends vscode.TreeItem {
             new vscode.ThemeColor('testing.iconPassed')
           )
         : new vscode.ThemeIcon('circle-outline');
-      this.description = `v${resolution.versionInt}`;
+      this.description = 'ready';
       this.contextValue = 'runImportItem.ready';
 
       // Click to toggle selection
@@ -64,27 +71,33 @@ export class RunImportItem extends vscode.TreeItem {
         'warning',
         new vscode.ThemeColor('problemsWarningIcon.foreground')
       );
-      this.description = resolution.warning?.substring(0, 30);
+      this.description = resolution.message?.substring(0, 30);
       this.contextValue = 'runImportItem.warning';
+    } else if (resolution?.status === 'error') {
+      this.iconPath = new vscode.ThemeIcon(
+        'error',
+        new vscode.ThemeColor('errorForeground')
+      );
+      this.description = resolution.message?.substring(0, 30);
+      this.contextValue = 'runImportItem.error';
     }
 
     // Tooltip with more details
-    if (record) {
+    if (data) {
       const tooltipParts = [
         `Line: ${parsed.lineNumber}`,
-        `Prompt: ${record.prompt.name}`,
-        `Ref: ${record.prompt.ref ?? 'production'}`,
-        `Time: ${record.started_at}`,
+        `Prompt: ${data.promptName || 'unknown'}`,
+        `Label: ${data.labelUsed ?? 'none'}`,
       ];
 
-      if (record.latency_ms !== undefined) {
-        tooltipParts.push(`Latency: ${record.latency_ms}ms`);
+      if (data.latencyMs !== undefined) {
+        tooltipParts.push(`Latency: ${data.latencyMs}ms`);
       }
 
       if (resolution?.status === 'ready') {
-        tooltipParts.push(`Resolves to: v${resolution.versionInt}`);
-      } else if (resolution?.warning) {
-        tooltipParts.push(`Warning: ${resolution.warning}`);
+        tooltipParts.push(`Status: Ready to import`);
+      } else if (resolution?.message) {
+        tooltipParts.push(`Message: ${resolution.message}`);
       }
 
       this.tooltip = tooltipParts.join('\n');
@@ -242,7 +255,6 @@ export class RunImportTreeProvider
 
     return {
       total: this.records.length,
-      valid: this.records.filter((r) => r.record).length,
       parseErrors,
       ready,
       warnings,

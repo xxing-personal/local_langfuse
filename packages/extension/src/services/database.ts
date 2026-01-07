@@ -1,9 +1,5 @@
 import * as vscode from 'vscode';
 import {
-  createConnection,
-  PromptQueries,
-  DatasetQueries,
-  EvalQueries,
   type Prompt,
   type PromptVersion,
   type PromptLabel,
@@ -12,11 +8,16 @@ import {
   type EvalSpec,
   type EvalRun,
   type EvalItemResult,
-} from '@local-promptops/core';
+} from '../types';
 import type Database from 'better-sqlite3';
 import { existsSync, mkdirSync } from 'fs';
 import { dirname } from 'path';
 import { createHash } from 'crypto';
+import { PythonBridge } from './pythonBridge';
+const createConnection = (opts: {dbPath: string}) => {
+    const Database = require('better-sqlite3');
+    return new Database(opts.dbPath);
+};
 
 // Embedded migration SQL to avoid path resolution issues in VS Code extension host
 const INIT_MIGRATION_SQL = `
@@ -207,12 +208,15 @@ export interface PromptLabelWithVersion extends PromptLabel {
 export class DatabaseService {
   private db: Database.Database | null = null;
   private dbPath: string | null = null;
-  private promptQueries: PromptQueries | null = null;
-  private datasetQueries: DatasetQueries | null = null;
-  private evalQueries: EvalQueries | null = null;
+  private pythonBridge: PythonBridge;
 
   private readonly _onDidChange = new vscode.EventEmitter<void>();
   readonly onDidChange = this._onDidChange.event;
+
+  constructor() {
+      this.pythonBridge = new PythonBridge();
+  }
+
 
   get isConnected(): boolean {
     return this.db !== null;
@@ -237,9 +241,6 @@ export class DatabaseService {
 
     this.db = createConnection({ dbPath });
     this.dbPath = dbPath;
-    this.promptQueries = new PromptQueries(this.db);
-    this.datasetQueries = new DatasetQueries(this.db);
-    this.evalQueries = new EvalQueries(this.db);
   }
 
   async reconnect(dbPath: string): Promise<void> {
@@ -255,9 +256,6 @@ export class DatabaseService {
 
     this.db = nextDb;
     this.dbPath = dbPath;
-    this.promptQueries = new PromptQueries(this.db);
-    this.datasetQueries = new DatasetQueries(this.db);
-    this.evalQueries = new EvalQueries(this.db);
     this._onDidChange.fire();
   }
 
@@ -277,10 +275,6 @@ export class DatabaseService {
     applyMigration003(this.db);
 
     this.dbPath = dbPath;
-    this.promptQueries = new PromptQueries(this.db);
-    this.datasetQueries = new DatasetQueries(this.db);
-    this.evalQueries = new EvalQueries(this.db);
-
     this._onDidChange.fire();
   }
 
@@ -289,95 +283,142 @@ export class DatabaseService {
       this.db.close();
       this.db = null;
       this.dbPath = null;
-      this.promptQueries = null;
-      this.datasetQueries = null;
-      this.evalQueries = null;
     }
   }
 
   // Prompt operations
   listPrompts(): Prompt[] {
     this.ensureConnected();
-    return this.promptQueries!.list();
+    return this.db!.prepare('SELECT * FROM prompts ORDER BY name').all() as Prompt[];
   }
 
   getPrompt(name: string): Prompt | undefined {
     this.ensureConnected();
-    return this.promptQueries!.getByName(name) ?? undefined;
+    return this.db!.prepare('SELECT * FROM prompts WHERE name = ?').get(name) as Prompt | undefined;
   }
 
   getPromptVersions(promptId: string): PromptVersion[] {
     this.ensureConnected();
-    return this.promptQueries!.listVersions(promptId);
+    const rows = this.db!.prepare(`
+      SELECT id, prompt_id as promptId, version_int as versionInt, content, config_json as configJson,
+             format, content_hash as contentHash, created_at as createdAt, created_by as createdBy
+      FROM prompt_versions WHERE prompt_id = ? ORDER BY version_int DESC
+    `).all(promptId) as PromptVersion[];
+    return rows;
   }
 
   getPromptVersion(name: string, versionInt: number): PromptWithVersion | undefined {
     this.ensureConnected();
-    return this.promptQueries!.getVersion(name, versionInt) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT p.id, p.name, p.type, p.description, p.created_at as createdAt, p.updated_at as updatedAt,
+             pv.id as versionId, pv.version_int as versionInt, pv.content, pv.config_json as configJson,
+             pv.content_hash as contentHash, pv.created_at as versionCreatedAt
+      FROM prompts p
+      JOIN prompt_versions pv ON p.id = pv.prompt_id
+      WHERE p.name = ? AND pv.version_int = ?
+    `).get(name, versionInt) as PromptWithVersion | undefined;
+    return row;
   }
 
   getPromptVersionById(versionId: string): PromptVersion | undefined {
     this.ensureConnected();
-    return this.promptQueries!.getVersionById(versionId) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, prompt_id as promptId, version_int as versionInt, content, config_json as configJson,
+             format, content_hash as contentHash, created_at as createdAt, created_by as createdBy
+      FROM prompt_versions WHERE id = ?
+    `).get(versionId) as PromptVersion | undefined;
+    return row;
   }
 
   getPromptByLabel(name: string, label: string): PromptWithVersion | undefined {
     this.ensureConnected();
-    return this.promptQueries!.getByLabel(name, label) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT p.id, p.name, p.type, p.description, p.created_at as createdAt, p.updated_at as updatedAt,
+             pv.id as versionId, pv.version_int as versionInt, pv.content, pv.config_json as configJson,
+             pv.content_hash as contentHash, pv.created_at as versionCreatedAt
+      FROM prompts p
+      JOIN prompt_labels pl ON p.id = pl.prompt_id
+      JOIN prompt_versions pv ON pl.prompt_version_id = pv.id
+      WHERE p.name = ? AND pl.label = ?
+    `).get(name, label) as PromptWithVersion | undefined;
+    return row;
   }
 
   getLatestPrompt(name: string): PromptWithVersion | undefined {
     this.ensureConnected();
-    return this.promptQueries!.getLatest(name) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT p.id, p.name, p.type, p.description, p.created_at as createdAt, p.updated_at as updatedAt,
+             pv.id as versionId, pv.version_int as versionInt, pv.content, pv.config_json as configJson,
+             pv.content_hash as contentHash, pv.created_at as versionCreatedAt
+      FROM prompts p
+      JOIN prompt_versions pv ON p.id = pv.prompt_id
+      WHERE p.name = ?
+      ORDER BY pv.version_int DESC LIMIT 1
+    `).get(name) as PromptWithVersion | undefined;
+    return row;
   }
 
   getPromptLabels(promptId: string): PromptLabelWithVersion[] {
     this.ensureConnected();
-    const labels = this.promptQueries!.getLabels(promptId);
-
-    // Join with versions to get versionInt
-    return labels.map(label => {
-      const version = this.db!.prepare(`
-        SELECT version_int FROM prompt_versions WHERE id = ?
-      `).get(label.promptVersionId) as { version_int: number } | undefined;
-
-      return {
-        ...label,
-        versionInt: version?.version_int ?? 0,
-      };
-    });
+    const rows = this.db!.prepare(`
+      SELECT pl.prompt_id as promptId, pl.label, pl.prompt_version_id as promptVersionId,
+             pl.updated_at as updatedAt, pl.updated_by as updatedBy, pv.version_int as versionInt
+      FROM prompt_labels pl
+      JOIN prompt_versions pv ON pl.prompt_version_id = pv.id
+      WHERE pl.prompt_id = ?
+    `).all(promptId) as PromptLabelWithVersion[];
+    return rows;
   }
 
   createPrompt(name: string, type: 'text' | 'chat', description?: string, content?: string): string {
     this.ensureConnected();
     const initialContent = content ?? '';
     const contentHash = createHash('sha256').update(initialContent).digest('hex').slice(0, 16);
-    const result = this.promptQueries!.createPrompt({
-      name,
-      type,
-      description,
-      content: initialContent,
-      contentHash,
-    });
+    
+    // Insert Prompt
+    this.db!.prepare('INSERT OR IGNORE INTO prompts (name, type, description) VALUES (?, ?, ?)').run(name, type, description);
+    
+    const prompt = this.getPrompt(name);
+    if (!prompt) throw new Error('Failed to create prompt');
+
+    // Insert Version
+    this.db!.prepare(`
+        INSERT INTO prompt_versions (prompt_id, version_int, content, format, content_hash)
+        VALUES (?, 1, ?, 'md', ?)
+    `).run(prompt.id, initialContent, contentHash);
+    
     this._onDidChange.fire();
-    return result.promptId;
+    return prompt.id;
   }
 
   createPromptVersion(promptId: string, content: string): string {
     this.ensureConnected();
     const contentHash = createHash('sha256').update(content).digest('hex').slice(0, 16);
-    const versionId = this.promptQueries!.createVersion({
-      promptId,
-      content,
-      contentHash,
-    });
+    
+    // Get max version
+    const result = this.db!.prepare('SELECT MAX(version_int) as maxVer FROM prompt_versions WHERE prompt_id = ?').get(promptId) as {maxVer: number};
+    const nextVer = (result.maxVer || 0) + 1;
+
+    this.db!.prepare(`
+        INSERT INTO prompt_versions (prompt_id, version_int, content, format, content_hash)
+        VALUES (?, ?, ?, 'md', ?)
+    `).run(promptId, nextVer, content, contentHash);
+
+    const version = this.db!.prepare('SELECT id FROM prompt_versions WHERE prompt_id = ? AND version_int = ?').get(promptId, nextVer) as {id: string};
+
     this._onDidChange.fire();
-    return versionId;
+    return version.id;
   }
 
   setLabel(promptId: string, label: string, versionId: string): void {
     this.ensureConnected();
-    this.promptQueries!.setLabel(promptId, label, versionId);
+    this.db!.prepare(`
+        INSERT INTO prompt_labels (prompt_id, label, prompt_version_id, updated_at)
+        VALUES (?, ?, ?, datetime('now'))
+        ON CONFLICT(prompt_id, label) DO UPDATE SET
+            prompt_version_id = excluded.prompt_version_id,
+            updated_at = excluded.updated_at
+    `).run(promptId, label, versionId);
     this._onDidChange.fire();
   }
 
@@ -400,7 +441,7 @@ export class DatabaseService {
     this.ensureConnected();
 
     // Get version info first
-    const version = this.promptQueries!.getVersionById(versionId);
+    const version = this.getPromptVersionById(versionId);
     if (!version) {
       throw new Error('Version not found');
     }
@@ -413,8 +454,16 @@ export class DatabaseService {
 
     if (hasLatest) {
       // Reassign 'latest' to next available version (prefer newer, then older)
-      const nextVersion = this.promptQueries!.getNextVersion(promptId, version.versionInt);
-      const prevVersion = this.promptQueries!.getPreviousVersion(promptId, version.versionInt);
+      const nextVersion = this.db!.prepare(`
+        SELECT id, version_int as versionInt FROM prompt_versions
+        WHERE prompt_id = ? AND version_int > ? ORDER BY version_int ASC LIMIT 1
+      `).get(promptId, version.versionInt) as { id: string; versionInt: number } | undefined;
+
+      const prevVersion = this.db!.prepare(`
+        SELECT id, version_int as versionInt FROM prompt_versions
+        WHERE prompt_id = ? AND version_int < ? ORDER BY version_int DESC LIMIT 1
+      `).get(promptId, version.versionInt) as { id: string; versionInt: number } | undefined;
+
       const newLatestVersion = nextVersion ?? prevVersion;
 
       if (!newLatestVersion) {
@@ -426,13 +475,18 @@ export class DatabaseService {
       latestReassignedTo = newLatestVersion.versionInt;
     }
 
-    // Now delete the version
-    const { deletedLabels } = this.promptQueries!.deleteVersion(versionId);
+    // Get labels that will be deleted
+    const deletedLabels = this.db!.prepare(`
+      SELECT label FROM prompt_labels WHERE prompt_version_id = ?
+    `).all(versionId) as Array<{ label: string }>;
+
+    // Delete the version (cascades to labels)
+    this.db!.prepare('DELETE FROM prompt_versions WHERE id = ?').run(versionId);
 
     this._onDidChange.fire();
 
     return {
-      deletedLabels: deletedLabels.filter(l => l !== 'latest'), // 'latest' was reassigned, not deleted
+      deletedLabels: deletedLabels.map(l => l.label).filter(l => l !== 'latest'),
       latestReassignedTo,
     };
   }
@@ -442,7 +496,10 @@ export class DatabaseService {
    */
   versionHasRuns(versionId: string): boolean {
     this.ensureConnected();
-    return this.promptQueries!.hasRuns(versionId);
+    const result = this.db!.prepare(`
+      SELECT COUNT(*) as count FROM runs WHERE prompt_version_id = ?
+    `).get(versionId) as { count: number };
+    return result.count > 0;
   }
 
   // Archived versions management (visual archive, data preserved in DB)
@@ -504,99 +561,165 @@ export class DatabaseService {
   // Dataset operations
   listDatasets(): Dataset[] {
     this.ensureConnected();
-    return this.datasetQueries!.list();
+    const rows = this.db!.prepare(`
+      SELECT id, name, format, storage_kind as storageKind, path, blob,
+             created_at as createdAt, updated_at as updatedAt
+      FROM datasets ORDER BY name
+    `).all() as Dataset[];
+    return rows;
   }
 
   getDataset(name: string): Dataset | undefined {
     this.ensureConnected();
-    return this.datasetQueries!.getByName(name) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, name, format, storage_kind as storageKind, path, blob,
+             created_at as createdAt, updated_at as updatedAt
+      FROM datasets WHERE name = ?
+    `).get(name) as Dataset | undefined;
+    return row;
   }
 
   getDatasetById(id: string): Dataset | undefined {
     this.ensureConnected();
-    return this.datasetQueries!.getById(id) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, name, format, storage_kind as storageKind, path, blob,
+             created_at as createdAt, updated_at as updatedAt
+      FROM datasets WHERE id = ?
+    `).get(id) as Dataset | undefined;
+    return row;
   }
 
   createDataset(name: string, content: Buffer): string {
     this.ensureConnected();
-    const id = this.datasetQueries!.create({
-      name,
-      storageKind: 'blob',
-      blob: content,
-    });
+    const result = this.db!.prepare(`
+      INSERT INTO datasets (name, storage_kind, blob) VALUES (?, 'blob', ?)
+    `).run(name, content);
+    const row = this.db!.prepare('SELECT id FROM datasets WHERE rowid = ?').get(result.lastInsertRowid) as { id: string };
     this._onDidChange.fire();
-    return id;
+    return row.id;
   }
 
   getDatasetByPath(path: string): Dataset | undefined {
     this.ensureConnected();
-    return this.datasetQueries!.getByPath(path) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, name, format, storage_kind as storageKind, path, blob,
+             created_at as createdAt, updated_at as updatedAt
+      FROM datasets WHERE path = ?
+    `).get(path) as Dataset | undefined;
+    return row;
   }
 
   createDatasetFromPath(name: string, filePath: string): string {
     this.ensureConnected();
-    const id = this.datasetQueries!.create({
-      name,
-      storageKind: 'path',
-      path: filePath,
-    });
+    const result = this.db!.prepare(`
+      INSERT INTO datasets (name, storage_kind, path) VALUES (?, 'path', ?)
+    `).run(name, filePath);
+    const row = this.db!.prepare('SELECT id FROM datasets WHERE rowid = ?').get(result.lastInsertRowid) as { id: string };
     this._onDidChange.fire();
-    return id;
+    return row.id;
   }
 
   deleteDataset(id: string): boolean {
     this.ensureConnected();
-    const result = this.datasetQueries!.delete(id);
-    if (result) {
+    const result = this.db!.prepare('DELETE FROM datasets WHERE id = ?').run(id);
+    if (result.changes > 0) {
       this._onDidChange.fire();
+      return true;
     }
-    return result;
+    return false;
   }
 
   updateDatasetBlob(id: string, blob: Buffer): boolean {
     this.ensureConnected();
-    const result = this.datasetQueries!.updateBlob(id, blob);
-    if (result) {
+    const result = this.db!.prepare(`
+      UPDATE datasets SET blob = ?, updated_at = datetime('now') WHERE id = ?
+    `).run(blob, id);
+    if (result.changes > 0) {
       this._onDidChange.fire();
+      return true;
     }
-    return result;
+    return false;
   }
 
   touchDatasetTimestamp(id: string): void {
     this.ensureConnected();
-    this.datasetQueries!.touchUpdatedAt(id);
+    this.db!.prepare(`UPDATE datasets SET updated_at = datetime('now') WHERE id = ?`).run(id);
     this._onDidChange.fire();
   }
 
   // Eval operations
   listEvalSpecs(): EvalSpec[] {
     this.ensureConnected();
-    return this.evalQueries!.listSpecs();
+    const rows = this.db!.prepare(`
+      SELECT id, name, spec_yaml as specYaml, created_at as createdAt, updated_at as updatedAt
+      FROM eval_specs ORDER BY name
+    `).all() as EvalSpec[];
+    return rows;
   }
 
   getEvalSpec(name: string): EvalSpec | undefined {
     this.ensureConnected();
-    return this.evalQueries!.getSpecByName(name) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, name, spec_yaml as specYaml, created_at as createdAt, updated_at as updatedAt
+      FROM eval_specs WHERE name = ?
+    `).get(name) as EvalSpec | undefined;
+    return row;
   }
 
   getEvalSpecById(id: string): EvalSpec | undefined {
     this.ensureConnected();
-    return this.evalQueries!.getSpecById(id) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, name, spec_yaml as specYaml, created_at as createdAt, updated_at as updatedAt
+      FROM eval_specs WHERE id = ?
+    `).get(id) as EvalSpec | undefined;
+    return row;
   }
 
   listEvalRuns(specId?: string): EvalRun[] {
     this.ensureConnected();
-    return this.evalQueries!.listRuns(specId);
+    const sql = specId
+      ? `SELECT id, eval_spec_id as evalSpecId, dataset_id as datasetId,
+                prompt_ref_type as promptRefType, prompt_ref_value as promptRefValue,
+                model_config_json as modelConfigJson, status, started_at as startedAt,
+                finished_at as finishedAt, summary_json as summaryJson, created_at as createdAt,
+                prompt_name as promptName, prompt_version_id as promptVersionId, run_metadata_json as runMetadataJson
+         FROM eval_runs WHERE eval_spec_id = ? ORDER BY created_at DESC`
+      : `SELECT id, eval_spec_id as evalSpecId, dataset_id as datasetId,
+                prompt_ref_type as promptRefType, prompt_ref_value as promptRefValue,
+                model_config_json as modelConfigJson, status, started_at as startedAt,
+                finished_at as finishedAt, summary_json as summaryJson, created_at as createdAt,
+                prompt_name as promptName, prompt_version_id as promptVersionId, run_metadata_json as runMetadataJson
+         FROM eval_runs ORDER BY created_at DESC`;
+
+    const rows = specId
+      ? this.db!.prepare(sql).all(specId) as EvalRun[]
+      : this.db!.prepare(sql).all() as EvalRun[];
+    return rows;
   }
 
   getEvalRun(id: string): EvalRun | undefined {
     this.ensureConnected();
-    return this.evalQueries!.getRun(id) ?? undefined;
+    const row = this.db!.prepare(`
+      SELECT id, eval_spec_id as evalSpecId, dataset_id as datasetId,
+             prompt_ref_type as promptRefType, prompt_ref_value as promptRefValue,
+             model_config_json as modelConfigJson, status, started_at as startedAt,
+             finished_at as finishedAt, summary_json as summaryJson, created_at as createdAt,
+             prompt_name as promptName, prompt_version_id as promptVersionId, run_metadata_json as runMetadataJson
+      FROM eval_runs WHERE id = ?
+    `).get(id) as EvalRun | undefined;
+    return row;
   }
 
   getEvalResults(runId: string): EvalItemResult[] {
     this.ensureConnected();
-    return this.evalQueries!.getResults(runId);
+    const rows = this.db!.prepare(`
+      SELECT id, eval_run_id as evalRunId, row_index as rowIndex,
+             input_json as inputJson, output_json as outputJson,
+             expected_json as expectedJson, scores_json as scoresJson,
+             error_text as errorText, usage_json as usageJson
+      FROM eval_item_results WHERE eval_run_id = ? ORDER BY row_index
+    `).all(runId) as EvalItemResult[];
+    return rows;
   }
 
   getEvalResultsPaginated(
@@ -604,7 +727,25 @@ export class DatabaseService {
     options: { page: number; pageSize: number; filter?: 'all' | 'pass' | 'fail' }
   ): { results: EvalItemResult[]; total: number } {
     this.ensureConnected();
-    return this.evalQueries!.getResultsPaginated(runId, options);
+    const { page, pageSize, filter } = options;
+    const offset = page * pageSize;
+
+    // Get total count
+    const countRow = this.db!.prepare(`
+      SELECT COUNT(*) as count FROM eval_item_results WHERE eval_run_id = ?
+    `).get(runId) as { count: number };
+
+    // Get paginated results
+    const rows = this.db!.prepare(`
+      SELECT id, eval_run_id as evalRunId, row_index as rowIndex,
+             input_json as inputJson, output_json as outputJson,
+             expected_json as expectedJson, scores_json as scoresJson,
+             error_text as errorText, usage_json as usageJson
+      FROM eval_item_results WHERE eval_run_id = ?
+      ORDER BY row_index LIMIT ? OFFSET ?
+    `).all(runId, pageSize, offset) as EvalItemResult[];
+
+    return { results: rows, total: countRow.count };
   }
 
   getRowIndicesPaginated(
@@ -612,30 +753,58 @@ export class DatabaseService {
     options: { page: number; pageSize: number }
   ): { rowIndices: number[]; total: number } {
     this.ensureConnected();
-    return this.evalQueries!.getRowIndicesPaginated(runId, options);
+    const { page, pageSize } = options;
+    const offset = page * pageSize;
+
+    const countRow = this.db!.prepare(`
+      SELECT COUNT(*) as count FROM eval_item_results WHERE eval_run_id = ?
+    `).get(runId) as { count: number };
+
+    const rows = this.db!.prepare(`
+      SELECT row_index as rowIndex FROM eval_item_results
+      WHERE eval_run_id = ? ORDER BY row_index LIMIT ? OFFSET ?
+    `).all(runId, pageSize, offset) as Array<{ rowIndex: number }>;
+
+    return { rowIndices: rows.map(r => r.rowIndex), total: countRow.count };
   }
 
   getResultsByRowIndices(runId: string, rowIndices: number[]): EvalItemResult[] {
     this.ensureConnected();
-    return this.evalQueries!.getResultsByRowIndices(runId, rowIndices);
+    if (rowIndices.length === 0) return [];
+
+    const placeholders = rowIndices.map(() => '?').join(',');
+    const rows = this.db!.prepare(`
+      SELECT id, eval_run_id as evalRunId, row_index as rowIndex,
+             input_json as inputJson, output_json as outputJson,
+             expected_json as expectedJson, scores_json as scoresJson,
+             error_text as errorText, usage_json as usageJson
+      FROM eval_item_results WHERE eval_run_id = ? AND row_index IN (${placeholders})
+      ORDER BY row_index
+    `).all(runId, ...rowIndices) as EvalItemResult[];
+    return rows;
   }
 
   createEvalSpec(name: string, specYaml: string): string {
     this.ensureConnected();
-    const id = this.evalQueries!.createSpec({ name, specYaml });
+    const result = this.db!.prepare(`
+      INSERT INTO eval_specs (name, spec_yaml) VALUES (?, ?)
+    `).run(name, specYaml);
+    const row = this.db!.prepare('SELECT id FROM eval_specs WHERE rowid = ?').get(result.lastInsertRowid) as { id: string };
     this._onDidChange.fire();
-    return id;
+    return row.id;
   }
 
   updateEvalSpec(id: string, specYaml: string): void {
     this.ensureConnected();
-    this.evalQueries!.updateSpec(id, specYaml);
+    this.db!.prepare(`
+      UPDATE eval_specs SET spec_yaml = ?, updated_at = datetime('now') WHERE id = ?
+    `).run(specYaml, id);
     this._onDidChange.fire();
   }
 
   deleteEvalSpec(id: string): void {
     this.ensureConnected();
-    this.evalQueries!.deleteSpec(id);
+    this.db!.prepare('DELETE FROM eval_specs WHERE id = ?').run(id);
     this._onDidChange.fire();
   }
 

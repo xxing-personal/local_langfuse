@@ -8,10 +8,30 @@ Visual Studio Code extension for local-first prompt management, evaluation, and 
 - **Datasets View**: Manage evaluation datasets
 - **Evaluations View**: Create and run evaluations, view results
 - **Runs View**: Monitor application runs and observability data
+- **Prompt Playground**: Test prompts with LLM (via Python backend)
 - **Virtual File System**: Edit prompts directly via `promptdb:` URIs
+- **Multi-Format Support**: Import prompts from `.prompt.md` or `.yaml` files
+- **Version Diffing**: Compare file changes against database versions
 - **Syntax Highlighting**: Template variable highlighting in `.prompt.md` files
 - **Version Comparison**: Diff between prompt versions
 - **Status Bar**: Database connection status
+
+## Architecture
+
+The extension uses a hybrid architecture:
+- **Read operations**: Direct SQLite access via `better-sqlite3` (fast)
+- **LLM operations**: Routes through Python backend for consistent Google Vertex AI integration
+
+```
+┌─────────────────────────────────────────────┐
+│           VS Code Extension                  │
+├─────────────────────────────────────────────┤
+│  Reads (fast)      │  LLM (consistent)      │
+│  ───────────────   │  ──────────────────    │
+│  SQLite direct     │  Python backend        │
+│  TypeScript utils  │  Google Vertex AI      │
+└─────────────────────────────────────────────┘
+```
 
 ## Installation
 
@@ -20,13 +40,14 @@ Visual Studio Code extension for local-first prompt management, evaluation, and 
 ```bash
 # Build the extension
 cd packages/extension
+pnpm install
 pnpm build
 
 # Package as VSIX
-npx @vscode/vsce package
+pnpm package
 
 # Install
-code --install-extension promptops-vscode-0.1.0.vsix
+code --install-extension promptops-vscode-*.vsix
 ```
 
 ### From Marketplace
@@ -35,13 +56,27 @@ code --install-extension promptops-vscode-0.1.0.vsix
 
 ## Getting Started
 
-1. **Initialize Database**: Open a folder and run `PromptOps: Initialize Database` from the Command Palette (`Cmd+Shift+P`)
+### 1. Start Python Backend
 
-2. **Import Prompts**: Right-click in the Prompts view or use `PromptOps: Import Prompt`
+The extension requires the Python backend for LLM operations:
 
-3. **Edit Prompts**: Click on any prompt version to open it in the editor
+```bash
+cd packages/cli
+source .venv/bin/activate
+promptops serve
+```
 
-4. **Manage Labels**: Right-click on a version to set labels like `production` or `staging`
+### 2. Initialize Database
+
+Open a folder and run `PromptOps: Initialize Database` from the Command Palette (`Cmd+Shift+P`)
+
+### 3. Import Prompts
+
+Right-click in the Prompts view or use `PromptOps: Import Prompt`
+
+### 4. Use Playground
+
+Open a `.prompt.md` file and use the Prompt Playground to test with LLM
 
 ## Views
 
@@ -79,7 +114,7 @@ Manage evaluation datasets:
 
 **Actions:**
 - **Preview**: View dataset rows
-- **Import**: Load from JSON/CSV
+- **Import**: Load from JSONL
 - **Export**: Save to file
 
 ### Evaluations View
@@ -97,7 +132,7 @@ Create and run evaluations:
 ```
 
 **Actions:**
-- **Run**: Execute evaluation
+- **Run**: Execute evaluation (uses Python backend)
 - **View Results**: See detailed results with pass/fail per row
 
 ### Runs View
@@ -111,10 +146,6 @@ Monitor application runs:
 └── 🔴 ghi789 - greeting - error
 ```
 
-**Actions:**
-- **View**: See full run details (input, output, metrics)
-- **Replay**: Re-run with same input
-
 ## Commands
 
 Access via Command Palette (`Cmd+Shift+P`):
@@ -124,7 +155,9 @@ Access via Command Palette (`Cmd+Shift+P`):
 | `PromptOps: Initialize Database` | Create `.promptops/prompts.db` |
 | `PromptOps: Refresh All Views` | Reload all data from database |
 | `PromptOps: Create Prompt` | Create a new prompt |
-| `PromptOps: Import Prompt` | Import from `.prompt.md` file |
+| `PromptOps: Import Prompt` | Import from `.prompt.md` or `.yaml` file |
+| `PromptOps: Add Prompt from File` | Add with version message (like git commit) |
+| `PromptOps: Diff Prompt File vs Database` | Compare file against latest DB version |
 | `PromptOps: Export Prompt` | Export to `.prompt.md` file |
 | `PromptOps: Compare Versions` | Diff two versions |
 | `PromptOps: Set Label` | Assign label to version |
@@ -154,6 +187,17 @@ promptdb:/assistant/v2.prompt.md
 
 Changes are automatically saved back to the database when you save the file.
 
+## Prompt Playground
+
+The Playground allows you to test prompts with LLM:
+
+1. Open a `.prompt.md` file
+2. Right-click and select "Open with Prompt Playground"
+3. Fill in variables
+4. Click "Run" to send to LLM
+
+**Note**: Requires Python backend (`promptops serve`) to be running.
+
 ## Syntax Highlighting
 
 Template variables are highlighted in `.prompt.md` files:
@@ -161,21 +205,6 @@ Template variables are highlighted in `.prompt.md` files:
 - `{{variable}}` - Variables
 - `{{#if condition}}...{{/if}}` - Conditionals
 - `{{#each items}}...{{/each}}` - Loops
-
-## Editor Features
-
-### Decorations
-
-- Template variables are highlighted with a distinct color
-- Missing variables show warnings
-
-### CodeLens
-
-Above each prompt, you'll see:
-
-- **Variables**: List of variables used
-- **Version**: Current version number
-- **Labels**: Active labels
 
 ## Configuration
 
@@ -185,7 +214,9 @@ In VS Code settings (`settings.json`):
 {
   "promptops.databasePath": ".promptops/prompts.db",
   "promptops.autoRefresh": true,
-  "promptops.showStatusBar": true
+  "promptops.protectedLabels": ["production", "staging"],
+  "promptops.showVariableDecorations": true,
+  "promptops.enableCodeLens": true
 }
 ```
 
@@ -193,30 +224,34 @@ In VS Code settings (`settings.json`):
 |---------|-------------|---------|
 | `promptops.databasePath` | Path to SQLite database | `.promptops/prompts.db` |
 | `promptops.autoRefresh` | Auto-refresh views on file changes | `true` |
-| `promptops.showStatusBar` | Show connection status in status bar | `true` |
+| `promptops.protectedLabels` | Labels requiring confirmation | `["production", "staging"]` |
+| `promptops.showVariableDecorations` | Show inline variable decorations | `true` |
+| `promptops.enableCodeLens` | Show CodeLens above prompts | `true` |
 
-## Status Bar
+## Python Backend Integration
 
-The status bar shows:
+The extension communicates with the Python backend via HTTP:
 
-- **Connected**: `$(database) PromptOps: 5 prompts`
-- **Disconnected**: `$(database) PromptOps: Not connected`
-- **Error**: `$(error) PromptOps: Connection error`
+| Endpoint | Purpose |
+|----------|---------|
+| `GET /health` | Check if backend is running |
+| `GET /info` | Get available models |
+| `POST /llm/compile-and-chat` | Compile prompt + call LLM |
+| `POST /prompts/import` | Import prompt file |
 
-Click to reconnect or view database stats.
+Start the backend:
 
-## Activation
-
-The extension activates when:
-
-- A workspace contains `.promptops/prompts.db`
-- You open a `promptdb:` URI
-- You run any PromptOps command
+```bash
+cd packages/cli
+source .venv/bin/activate
+promptops serve --port 8000
+```
 
 ## Requirements
 
 - VS Code 1.85.0 or later
 - Node.js 18+ (for extension host)
+- Python backend running (`promptops serve`)
 
 ## Development
 
@@ -232,7 +267,7 @@ pnpm build
 pnpm watch
 
 # Package
-npx @vscode/vsce package
+pnpm package
 ```
 
 ### Project Structure
@@ -242,7 +277,8 @@ packages/extension/
 ├── src/
 │   ├── extension.ts           # Entry point
 │   ├── services/
-│   │   └── database.ts        # Database service
+│   │   ├── database.ts        # SQLite service
+│   │   └── pythonBridge.ts    # Python backend client
 │   ├── views/
 │   │   ├── prompts.ts         # Prompts tree view
 │   │   ├── datasets.ts        # Datasets tree view
@@ -252,7 +288,12 @@ packages/extension/
 │   │   └── provider.ts        # Virtual file system
 │   ├── editor/
 │   │   ├── decorations.ts     # Editor decorations
-│   │   └── codelens.ts        # CodeLens provider
+│   │   ├── codelens.ts        # CodeLens provider
+│   │   └── playground.ts      # Prompt playground
+│   ├── utils/
+│   │   ├── prompt.ts          # Prompt parsing
+│   │   ├── jsonl.ts           # JSONL parsing
+│   │   └── llm.ts             # LLM provider (fallback)
 │   ├── commands/
 │   │   └── index.ts           # Command handlers
 │   └── statusbar/

@@ -1,10 +1,15 @@
 import * as vscode from 'vscode';
 import { getWebviewHtml } from '../webviews/common/utils';
+import { parsePromptFile, extractVariables } from '../utils/prompt';
+import { PythonBridge } from '../services/pythonBridge';
 
 export class PromptPlaygroundProvider implements vscode.CustomTextEditorProvider {
     public static readonly viewType = 'promptops.playground';
+    private pythonBridge: PythonBridge;
 
-    constructor(private readonly context: vscode.ExtensionContext) { }
+    constructor(private readonly context: vscode.ExtensionContext) {
+        this.pythonBridge = new PythonBridge();
+    }
 
     public static register(context: vscode.ExtensionContext): vscode.Disposable {
         const provider = new PromptPlaygroundProvider(context);
@@ -48,52 +53,59 @@ export class PromptPlaygroundProvider implements vscode.CustomTextEditorProvider
             switch (e.type) {
                 case 'run':
                     try {
-                        const { parsePromptFile, compile, compileChat, OpenAIProvider } = require('@local-promptops/core');
-
                         const text = document.getText();
                         const parsed = parsePromptFile(text);
-                        const vars = e.variables;
+                        const vars = e.variables || {};
+                        const model = e.model || 'gemini-2.5-flash';
 
-                        let messages: { role: string; content: string }[] = [];
+                        webviewPanel.webview.postMessage({ 
+                            type: 'stream', 
+                            chunk: `Calling ${model} via Python backend...\n\n` 
+                        });
 
-                        if (parsed.config.type === 'chat') {
-                            messages = compileChat(parsed.content, vars);
-                        } else {
-                            const compiled = compile(parsed.content, vars);
-                            messages = [{ role: 'user', content: compiled }];
-                        }
-
-                        const config = vscode.workspace.getConfiguration('promptops');
-                        const apiKey = config.get<string>('openaiApiKey');
-
-                        if (!apiKey) {
-                            webviewPanel.webview.postMessage({
-                                type: 'stream',
-                                chunk: 'Error: OpenAI API Key not configured. Set "promptops.openaiApiKey" in settings.'
-                            });
-                            webviewPanel.webview.postMessage({ type: 'done' });
-                            return;
-                        }
-
-                        // TODO: Model configuration from UI
-                        const provider = new OpenAIProvider(apiKey);
-
-                        webviewPanel.webview.postMessage({ type: 'stream', chunk: 'Calling OpenAI...\n\n' });
-
-                        const response = await provider.chat({
-                            model: 'gpt-3.5-turbo',
-                            messages: messages as any, // Type check bypass for now
+                        // Route LLM call through Python backend
+                        const response = await this.pythonBridge.chat({
+                            promptContent: parsed.content,
+                            promptType: parsed.config.type,
+                            variables: vars,
+                            model,
                         });
 
                         webviewPanel.webview.postMessage({ type: 'stream', chunk: response.content });
                         webviewPanel.webview.postMessage({ type: 'done' });
 
                     } catch (error) {
+                        const errorMsg = (error as Error).message;
+                        let userMessage = `Error: ${errorMsg}`;
+                        
+                        // Provide helpful error messages
+                        if (errorMsg.includes('ECONNREFUSED') || errorMsg.includes('connect')) {
+                            userMessage = 'Error: Python backend not running.\n\n' +
+                                'Start it with: promptops serve\n\n' +
+                                'Or from the CLI package directory:\n' +
+                                'cd packages/cli && source .venv/bin/activate && promptops serve';
+                        }
+                        
                         webviewPanel.webview.postMessage({
                             type: 'stream',
-                            chunk: `Error: ${(error as Error).message}`
+                            chunk: userMessage
                         });
                         webviewPanel.webview.postMessage({ type: 'done' });
+                    }
+                    return;
+                    
+                case 'getVariables':
+                    // Extract variables from prompt for the UI
+                    try {
+                        const text = document.getText();
+                        const parsed = parsePromptFile(text);
+                        const variables = extractVariables(parsed.content);
+                        webviewPanel.webview.postMessage({
+                            type: 'variables',
+                            variables,
+                        });
+                    } catch (error) {
+                        console.error('Failed to extract variables:', error);
                     }
                     return;
             }

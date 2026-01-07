@@ -64,7 +64,7 @@ class RunGroupItem extends vscode.TreeItem {
 
 class RunItem extends vscode.TreeItem {
   constructor(public readonly run: Run) {
-    const label = new Date(run.createdAt).toLocaleString();
+    const label = new Date(run.startedAt).toLocaleString();
     super(label, vscode.TreeItemCollapsibleState.None);
 
     this.contextValue = 'run';
@@ -86,11 +86,12 @@ class RunItem extends vscode.TreeItem {
       parts.push(`${this.run.latencyMs}ms`);
     }
 
-    if (this.run.tokenCount !== null) {
-      parts.push(`${this.run.tokenCount} tokens`);
+    const tokenCount = (this.run.tokensIn ?? 0) + (this.run.tokensOut ?? 0);
+    if (tokenCount > 0) {
+      parts.push(`${tokenCount} tokens`);
     }
 
-    if (this.run.error) {
+    if (this.run.status === 'error') {
       parts.push('error');
     }
 
@@ -101,26 +102,27 @@ class RunItem extends vscode.TreeItem {
     const parts = [
       `ID: ${this.run.id}`,
       `Prompt: ${this.run.promptName}`,
-      `Time: ${new Date(this.run.createdAt).toLocaleString()}`,
+      `Time: ${new Date(this.run.startedAt).toLocaleString()}`,
     ];
 
     if (this.run.latencyMs !== null) {
       parts.push(`Latency: ${this.run.latencyMs}ms`);
     }
 
-    if (this.run.tokenCount !== null) {
-      parts.push(`Tokens: ${this.run.tokenCount}`);
+    const tokenCount = (this.run.tokensIn ?? 0) + (this.run.tokensOut ?? 0);
+    if (tokenCount > 0) {
+      parts.push(`Tokens: ${tokenCount}`);
     }
 
-    if (this.run.error) {
-      parts.push(`Error: ${this.run.error}`);
+    if (this.run.errorText) {
+      parts.push(`Error: ${this.run.errorText}`);
     }
 
     return parts.join('\n');
   }
 
   private getIcon(): vscode.ThemeIcon {
-    if (this.run.error) {
+    if (this.run.status === 'error') {
       return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
     }
     return new vscode.ThemeIcon('pulse', new vscode.ThemeColor('testing.iconPassed'));

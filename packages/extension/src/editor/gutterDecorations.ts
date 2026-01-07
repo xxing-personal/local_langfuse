@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { StatsService } from '../services/stats';
-import { parsePromptFile } from '@local-promptops/core';
+import { parsePromptFile } from '../utils/index.js';
 
 export class GutterDecorationProvider {
     private successDecoration: vscode.TextEditorDecorationType;

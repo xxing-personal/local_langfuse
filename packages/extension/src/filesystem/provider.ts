@@ -1,7 +1,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'fs';
 import { DatabaseService } from '../services/database.js';
-import { serializePromptFile, parsePromptFile } from '@local-promptops/core';
+import { serializePromptFile, parsePromptFile } from '../utils/index.js';
 
 /**
  * Virtual file system provider for promptdb: URIs.
@@ -258,17 +258,25 @@ export class PromptFileSystemProvider implements vscode.FileSystemProvider {
   }
 
   private resolvePromptVersion(name: string, ref: string): { content: string; createdAt: string } | undefined {
+    let result;
     if (ref === 'latest') {
-      return this.dbService.getLatestPrompt(name);
+      result = this.dbService.getLatestPrompt(name);
+    } else {
+      const versionMatch = ref.match(/^v(\d+)$/);
+      if (versionMatch) {
+        result = this.dbService.getPromptVersion(name, parseInt(versionMatch[1], 10));
+      } else {
+        // Assume it's a label
+        result = this.dbService.getPromptByLabel(name, ref);
+      }
     }
 
-    const versionMatch = ref.match(/^v(\d+)$/);
-    if (versionMatch) {
-      return this.dbService.getPromptVersion(name, parseInt(versionMatch[1], 10));
-    }
+    if (!result) return undefined;
 
-    // Assume it's a label
-    return this.dbService.getPromptByLabel(name, ref);
+    return {
+      content: result.content,
+      createdAt: result.versionCreatedAt || result.createdAt || new Date().toISOString(),
+    };
   }
 }
 
